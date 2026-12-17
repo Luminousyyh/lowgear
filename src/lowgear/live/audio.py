@@ -56,7 +56,7 @@ class MicStream:
         try:
             import sounddevice as sd
         except Exception as exc:
-            raise AudioUnavailable('Live audio needs the voice extra: pip install "lowgear[voice]".') from exc
+            raise AudioUnavailable('Live audio needs the voice extra: python -m pip install "sounddevice>=0.4" "numpy>=1.24".') from exc
         try:
             self._stream = sd.RawInputStream(
                 samplerate=self.samplerate, channels=1, dtype="int16", blocksize=self.blocksize
@@ -107,7 +107,7 @@ class PCMPlayer:
         try:
             import sounddevice as sd
         except Exception as exc:
-            raise AudioUnavailable('Audio playback needs the voice extra: pip install "lowgear[voice]".') from exc
+            raise AudioUnavailable('Audio playback needs the voice extra: python -m pip install "sounddevice>=0.4" "numpy>=1.24".') from exc
         self._stream = sd.RawOutputStream(samplerate=self.samplerate, channels=1, dtype="int16", blocksize=0)
         self._stream.start()
         self._thread = threading.Thread(target=self._run, daemon=True)

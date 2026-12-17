@@ -41,7 +41,7 @@ def run_checks() -> list[Check]:
             Check(
                 "Platform",
                 "warn",
-                f"{system} · same libraries are used, but v0.1 is only validated on Windows 10/11",
+                f"{system} · native desktop control is primarily tested on Windows 10/11",
             )
         )
 
@@ -69,7 +69,7 @@ def run_checks() -> list[Check]:
 
         checks.append(Check("Voice (optional)", "ok", "microphone recording dependencies are installed"))
     except Exception:
-        checks.append(Check("Voice (optional)", "warn", 'not installed · `pip install "lowgear[voice]"`'))
+        checks.append(Check("Voice (optional)", "warn", 'not installed · `python -m pip install "sounddevice>=0.4" "numpy>=1.24"`'))
 
     try:
         from .backends import load_desktop_backend

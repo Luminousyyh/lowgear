@@ -160,7 +160,7 @@ class Speaker:
             import numpy as np
             import sounddevice as sd
         except Exception as exc:
-            raise TtsError('Audio playback needs the voice extra: pip install "lowgear[voice]".') from exc
+            raise TtsError('Audio playback needs the voice extra: python -m pip install "sounddevice>=0.4" "numpy>=1.24".') from exc
         with wave.open(io.BytesIO(raw), "rb") as wav:
             rate = wav.getframerate()
             channels = wav.getnchannels()

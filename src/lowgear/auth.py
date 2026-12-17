@@ -83,7 +83,7 @@ def set_key(provider: str, key: str) -> None:
     store = _keyring()
     if store is None:
         raise AuthError(
-            'System credential storage is unavailable. Install `keyring` (pip install "lowgear[auth]") '
+            'System credential storage is unavailable. Install `keyring` (python -m pip install "keyring>=24") '
             "or export the provider's API key environment variable instead."
         )
     key = key.strip()

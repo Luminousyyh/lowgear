@@ -1,6 +1,6 @@
 """Optional voice goals: record a short WAV and ask an OpenAI-compatible STT endpoint.
 
-Microphone libraries are optional (``pip install "lowgear[voice]"``) and are
+Microphone libraries are optional (``python -m pip install "sounddevice>=0.4" "numpy>=1.24"``) and are
 imported only when a recording starts. Transcription uses the standard library
 like the planner provider.
 """
@@ -39,7 +39,7 @@ def record_wav(seconds: float = 5.0, samplerate: int = DEFAULT_SAMPLE_RATE) -> b
     except Exception as exc:
         raise VoiceError(
             "Voice input needs the optional audio dependencies. Install them with "
-            '`pip install "lowgear[voice]"` and try again. '
+            '`python -m pip install "sounddevice>=0.4" "numpy>=1.24"` and try again. '
             f"Underlying error: {exc}"
         ) from exc
     try:
@@ -70,7 +70,7 @@ def record_until_release(stop_event, samplerate: int = DEFAULT_SAMPLE_RATE) -> b
         import numpy as np  # noqa: F401
         import sounddevice as sd
     except Exception as exc:
-        raise VoiceError('Push-to-talk needs the voice extra: pip install "lowgear[voice]".') from exc
+        raise VoiceError('Push-to-talk needs the voice extra: python -m pip install "sounddevice>=0.4" "numpy>=1.24".') from exc
     chunks: list[bytes] = []
 
     def callback(indata, frames, time_info, status):  # noqa: ANN001

@@ -204,7 +204,7 @@ class AccessibilityBackend(Backend):
             except Exception as exc:
                 raise BackendError(
                     'Background mode needs the Windows UI Automation extra. Install it with '
-                    '`pip install "lowgear[background]"` and try again. '
+                    '`python -m pip install "uiautomation>=2.0"` and try again. '
                     f"Underlying error: {exc}"
                 ) from exc
             self._auto = auto

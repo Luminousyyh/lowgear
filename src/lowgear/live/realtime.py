@@ -96,7 +96,7 @@ class WebSocketTransport:
         try:
             from websockets.sync.client import connect
         except Exception as exc:
-            raise RealtimeError('Realtime needs the optional dependency: pip install "lowgear[realtime]".') from exc
+            raise RealtimeError('Realtime needs the optional dependency: python -m pip install "websockets>=13" "sounddevice>=0.4" "numpy>=1.24".') from exc
         try:
             self._ws = connect(url, additional_headers=headers, open_timeout=15)
         except Exception as exc:
