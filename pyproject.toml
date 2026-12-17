@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lowgear"
+version = "0.1.0"
+description = "An open-source desktop agent that looks, proposes, asks, then acts."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Yao Yuhao", email = "yaoyuhao03@zju.edu.cn" }]
+keywords = [
+  "ai-agent",
+  "computer-use",
+  "desktop-automation",
+  "windows",
+  "openai-compatible",
+  "safety",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Desktop Environment",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "Pillow>=10.0",
+  "PyAutoGUI>=0.9.54",
+  "pyperclip>=1.8",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "build>=1.2"]
+
+[project.urls]
+Homepage = "https://luminousyyh.github.io/lowgear/"
+Repository = "https://github.com/Luminousyyh/lowgear"
+Issues = "https://github.com/Luminousyyh/lowgear/issues"
+Changelog = "https://github.com/Luminousyyh/lowgear/blob/main/CHANGELOG.md"
+
+[project.scripts]
+lowgear = "lowgear.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,68 @@
+name: Bug report
+description: Something broke, or the behaviour did not match the docs.
+title: "[bug] "
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Do not paste API keys, private screenshots, or unredacted traces.
+        For security issues, use the private advisory link in SECURITY.md instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the exact command, what you expected, and what you got.
+      placeholder: |
+        Command: lowgear run "..." --live
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that shows the problem. A synthetic trace is welcome; redact real content.
+  - type: input
+    id: version
+    attributes:
+      label: Lowgear version
+      placeholder: "0.1.0 (output of `lowgear --version`)"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Python
+      placeholder: "Windows 11 23H2, Python 3.12.10"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How was it run?
+      options:
+        - lowgear demo
+        - lowgear run (dry run)
+        - lowgear run --live
+        - lowgear report
+        - lowgear doctor
+        - Tests / development
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of lowgear doctor (optional)
+      description: Review it first; it shows paths and endpoint URLs, never the API key.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed API keys, passwords, private screenshots, and typed text from what I posted.
+          required: true
+        - label: This is not a security vulnerability (those go through SECURITY.md).
+          required: true

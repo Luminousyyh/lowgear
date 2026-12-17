@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use Lowgear in research or teaching, please cite it as below."
+type: software
+title: "Lowgear: a desktop agent that looks, proposes, asks, then acts"
+abstract: >-
+  Lowgear is an open-source, model-agnostic desktop agent for Windows. It observes the primary
+  display, proposes one action at a time through any OpenAI-compatible vision model, asks for
+  approval before acting, and records each step in a local trace and HTML report.
+authors:
+  - family-names: Yao
+    given-names: Yuhao
+    email: yaoyuhao03@zju.edu.cn
+version: 0.1.0
+date-released: "2026-12-17"
+license: MIT
+repository-code: "https://github.com/Luminousyyh/lowgear"
+url: "https://luminousyyh.github.io/lowgear/"
+keywords:
+  - desktop agent
+  - computer use
+  - human approval
+  - open source
+  - Windows
+  - Python

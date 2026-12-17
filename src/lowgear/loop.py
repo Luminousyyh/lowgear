@@ -1,0 +1,221 @@
+"""The bounded observe → plan → gate → act → record loop."""
+
+from __future__ import annotations
+
+import platform
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+from . import __version__
+from .actions import Action, validate_action
+from .backends.base import Backend, Geometry
+from .errors import ActionError, BackendError, ProviderError
+from .observe import build_observation
+from .policy import Decision, Policy
+from .providers.base import Provider
+from .report import write_report
+from .trace import RunTrace, make_run_dir, redact_action
+
+MAX_STEPS_LIMIT = 50
+CONFIRM = Callable[[Action, str], bool]
+EventObserver = Callable[[dict[str, Any]], None]
+
+_EXIT_CODES = {
+    "finished": 0,
+    "planned": 0,
+    "error": 1,
+    "declined": 2,
+    "max_steps": 3,
+    "interrupted": 130,
+}
+
+
+@dataclass(frozen=True)
+class RunResult:
+    status: str
+    steps: int
+    summary: str
+    run_dir: Path
+    report_path: Path | None
+
+    @property
+    def exit_code(self) -> int:
+        return _EXIT_CODES.get(self.status, 1)
+
+
+def _history_line(step: int, action: Action, output: str) -> str:
+    text = f"{step}. {action.brief()} -> {output}"
+    return text if len(text) <= 320 else text[:317] + "..."
+
+
+def run_task(
+    *,
+    goal: str,
+    backend: Backend,
+    provider: Provider,
+    model: str,
+    live: bool = False,
+    confirm_mode: str = "all",
+    max_steps: int = 15,
+    max_width: int = 1280,
+    save_screenshots: bool = False,
+    record_text: bool = False,
+    out_dir: str | Path = "runs",
+    confirm: CONFIRM | None = None,
+    on_event: EventObserver | None = None,
+) -> RunResult:
+    """Run one goal. Without ``live`` it only observes and proposes one step."""
+    if not 1 <= max_steps <= MAX_STEPS_LIMIT:
+        raise ValueError(f"max_steps must be between 1 and {MAX_STEPS_LIMIT}.")
+    if not goal.strip():
+        raise ValueError("goal must not be empty.")
+    policy = Policy(confirm_mode)
+
+    run_dir = make_run_dir(out_dir, goal)
+    trace = RunTrace(run_dir, record_text=record_text, save_screenshots=save_screenshots)
+
+    def emit(event: dict[str, Any]) -> None:
+        if on_event is not None:
+            on_event(event)
+
+    def finish_trace(status: str, steps: int, summary: str) -> None:
+        emit(trace.log("run_end", status=status, steps=steps, summary=summary))
+
+    history: list[str] = []
+    steps_done = 0
+    status: str | None = None
+    summary = ""
+
+    with trace:
+        emit(
+            trace.start(
+                version=__version__,
+                goal=goal,
+                mode="live" if live else "dry-run",
+                confirm=confirm_mode,
+                max_steps=max_steps,
+                max_width=max_width,
+                record_text=record_text,
+                save_screenshots=save_screenshots,
+                provider=getattr(provider, "name", provider.__class__.__name__),
+                model=model,
+                backend=getattr(backend, "name", backend.__class__.__name__),
+                platform=platform.platform(),
+                python=platform.python_version(),
+            )
+        )
+        try:
+            for step in range(1, max_steps + 1):
+                try:
+                    observation = build_observation(
+                        backend, goal, step, max_steps, history, max_width=max_width
+                    )
+                except BackendError as exc:
+                    status, summary = "error", str(exc)
+                    emit(trace.log("error", step=step, message=summary))
+                    break
+
+                screenshot = (
+                    trace.save_screenshot(step, observation.image) if save_screenshots else None
+                )
+                emit(
+                    trace.log(
+                        "observation",
+                        step=step,
+                        image_width=observation.image_size[0],
+                        image_height=observation.image_size[1],
+                        screen_width=observation.screen_size[0],
+                        screen_height=observation.screen_size[1],
+                        cursor=list(observation.cursor) if observation.cursor else None,
+                        screenshot=screenshot,
+                    )
+                )
+
+                try:
+                    proposed = provider.plan(observation)
+                    action = validate_action(proposed, image_size=observation.image_size)
+                except ProviderError as exc:
+                    status, summary = "error", str(exc)
+                    emit(trace.log("error", step=step, message=summary))
+                    break
+                except ActionError as exc:
+                    status, summary = "error", f"Invalid action from the planner: {exc}"
+                    emit(trace.log("error", step=step, message=summary))
+                    break
+
+                policy_result = policy.check(action)
+                emit(
+                    trace.log(
+                        "action",
+                        step=step,
+                        action=redact_action(action, record_text=record_text),
+                        policy=policy_result.to_dict(),
+                    )
+                )
+
+                if not live:
+                    status = "planned"
+                    steps_done = 1
+                    summary = f"Dry run: proposed {action.brief()}. Nothing was executed."
+                    break
+
+                if policy_result.decision is Decision.DENY:
+                    output = f"Blocked by policy: {policy_result.reason}"
+                    emit(trace.log("result", step=step, ok=False, output=output))
+                    history.append(_history_line(step, action, output))
+                    steps_done = step
+                    continue
+
+                if policy_result.decision is Decision.CONFIRM:
+                    approved = False
+                    if confirm is not None:
+                        approved = bool(confirm(action, policy_result.reason))
+                    emit(trace.log("confirmation", step=step, approved=approved))
+                    if not approved:
+                        output = "Declined by the person; no input was sent."
+                        emit(trace.log("result", step=step, ok=False, output=output))
+                        status = "declined"
+                        steps_done = step - 1
+                        summary = "Stopped because the next step was not approved."
+                        break
+
+                if action.kind == "finish":
+                    summary = action.args.get("summary") or "Finished."
+                    steps_done = step
+                    emit(trace.log("result", step=step, ok=True, output=f"Finished: {summary}"))
+                    status = "finished"
+                    break
+
+                try:
+                    output = backend.execute(
+                        action, Geometry(observation.screen_size, observation.image_size)
+                    )
+                    ok = True
+                except BackendError as exc:
+                    output = str(exc)
+                    ok = False
+                emit(trace.log("result", step=step, ok=ok, output=output))
+                history.append(_history_line(step, action, output))
+                steps_done = step
+
+            if status is None:
+                status = "max_steps"
+                summary = f"Stopped after {max_steps} steps before the goal was finished."
+                steps_done = max_steps
+        except KeyboardInterrupt:
+            status = "interrupted"
+            summary = "Interrupted by the user; no further actions will be proposed."
+            finish_trace(status, steps_done, summary)
+
+        if status != "interrupted":
+            finish_trace(status, steps_done, summary)
+
+    report_path = write_report(run_dir)
+    return RunResult(
+        status=status,
+        steps=steps_done,
+        summary=summary,
+        run_dir=run_dir,
+        report_path=report_path,
+    )

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 250" role="img" aria-labelledby="title desc">
+  <title id="title">The Lowgear loop</title>
+  <desc id="desc">Observe the screen, propose one action, wait for approval when required, act, record the result, then take a fresh screenshot.</desc>
+  <rect width="1120" height="250" rx="22" fill="#f3eee3"/>
+  <g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <!-- nodes -->
+    <g>
+      <rect x="34" y="58" width="172" height="92" rx="14" fill="#fbf8f1" stroke="#d8cebc"/>
+      <text x="120" y="90" text-anchor="middle" font-size="11" letter-spacing="1.6" fill="#8a7f6b" font-weight="700">01</text>
+      <text x="120" y="116" text-anchor="middle" font-size="19" fill="#1f211d" font-weight="700">Observe</text>
+      <text x="120" y="136" text-anchor="middle" font-size="12" fill="#6e675b">fresh screenshot</text>
+    </g>
+    <g>
+      <rect x="252" y="58" width="172" height="92" rx="14" fill="#fbf8f1" stroke="#d8cebc"/>
+      <text x="338" y="90" text-anchor="middle" font-size="11" letter-spacing="1.6" fill="#8a7f6b" font-weight="700">02</text>
+      <text x="338" y="116" text-anchor="middle" font-size="19" fill="#1f211d" font-weight="700">Plan</text>
+      <text x="338" y="136" text-anchor="middle" font-size="12" fill="#6e675b">one JSON action</text>
+    </g>
+    <g>
+      <rect x="470" y="58" width="172" height="92" rx="14" fill="#fbf8f1" stroke="#c47822" stroke-width="1.5"/>
+      <text x="556" y="90" text-anchor="middle" font-size="11" letter-spacing="1.6" fill="#a95f18" font-weight="700">03</text>
+      <text x="556" y="116" text-anchor="middle" font-size="19" fill="#1f211d" font-weight="700">Gate</text>
+      <text x="556" y="136" text-anchor="middle" font-size="12" fill="#6e675b">you approve</text>
+    </g>
+    <g>
+      <rect x="688" y="58" width="172" height="92" rx="14" fill="#fbf8f1" stroke="#d8cebc"/>
+      <text x="774" y="90" text-anchor="middle" font-size="11" letter-spacing="1.6" fill="#8a7f6b" font-weight="700">04</text>
+      <text x="774" y="116" text-anchor="middle" font-size="19" fill="#1f211d" font-weight="700">Act</text>
+      <text x="774" y="136" text-anchor="middle" font-size="12" fill="#6e675b">mouse &amp; keyboard</text>
+    </g>
+    <g>
+      <rect x="906" y="58" width="180" height="92" rx="14" fill="#1f211d"/>
+      <text x="996" y="90" text-anchor="middle" font-size="11" letter-spacing="1.6" fill="#bfb6a5" font-weight="700">05</text>
+      <text x="996" y="116" text-anchor="middle" font-size="19" fill="#fbf8f1" font-weight="700">Record</text>
+      <text x="996" y="136" text-anchor="middle" font-size="12" fill="#cfc5b3">trace + report</text>
+    </g>
+
+    <!-- arrows -->
+    <g fill="none" stroke="#1f211d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M212 104h28"/><path d="M233 97l7 7-7 7"/>
+      <path d="M430 104h28"/><path d="M451 97l7 7-7 7"/>
+      <path d="M648 104h28"/><path d="M669 97l7 7-7 7"/>
+      <path d="M866 104h28"/><path d="M887 97l7 7-7 7"/>
+    </g>
+
+    <!-- loop-back arrow -->
+    <path d="M996 158v26c0 12-10 22-22 22H120c-12 0-22-10-22-22v-22" fill="none" stroke="#c47822" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="2 7"/>
+    <path d="M91 169l7-9 7 9" fill="none" stroke="#c47822" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="560" y="222" text-anchor="middle" font-size="12.5" fill="#6e675b">after every step, the next decision starts from a fresh screenshot</text>
+  </g>
+</svg>
