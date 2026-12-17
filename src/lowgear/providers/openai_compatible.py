@@ -133,7 +133,7 @@ class OpenAICompatibleProvider(Provider):
                 detail = exc.read(400).decode("utf-8", errors="replace")
             except Exception:
                 pass
-            detail = _redact_secret(" ".join(detail.split())[:300], self._api_key)
+            detail = " ".join(_redact_secret(detail, self._api_key).split())[:300]
             suffix = f" Response: {detail}" if detail else ""
             hint = ""
             if exc.code in {401, 403}:
@@ -162,7 +162,7 @@ class OpenAICompatibleProvider(Provider):
         if "error" in response and not response.get("choices"):
             error = response["error"]
             message = error.get("message") if isinstance(error, dict) else str(error)
-            message = _redact_secret(str(message)[:300], self._api_key)
+            message = _redact_secret(str(message), self._api_key)[:300]
             raise ProviderError(f"The model endpoint reported an error: {message}")
         try:
             content = _content_to_text(response["choices"][0]["message"].get("content"))

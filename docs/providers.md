@@ -156,7 +156,7 @@ Voice input is optional and separate from vision planning. Install the extra and
 microphone is available:
 
 ```bash
-pip install "lowgear[voice]"
+python -m pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 lowgear run --voice --voice-seconds 5 --live
 ```
 

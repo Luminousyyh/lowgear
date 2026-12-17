@@ -47,18 +47,13 @@
           <h1>Your desktop,<br>in <em>low gear.</em></h1>
           <p class="lead">Lowgear is a desktop agent that looks, proposes, asks, then acts. One screenshot, one action, one approval at a time — with every step written down.</p>
           <div class="cta-row">
-            <a class="btn btn-dark" href="https://github.com/Luminousyyh/lowgear">Get it on GitHub <span aria-hidden="true">↗</span></a>
-            <a class="btn btn-quiet" href="#how">See the loop <span aria-hidden="true">↓</span></a>
+            <a class="btn btn-dark" href="https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/Lowgear-Windows-x64.zip">Download for Windows x64 <span aria-hidden="true">↓</span></a>
+            <a class="btn btn-quiet" href="https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0">All downloads <span aria-hidden="true">↗</span></a>
           </div>
-          <div class="install">
-            <span class="prompt" aria-hidden="true">$</span>
-            <code id="install-cmd">pipx install git+https://github.com/Luminousyyh/lowgear.git</code>
-            <button class="copy" type="button" data-copy="pipx install git+https://github.com/Luminousyyh/lowgear.git" aria-label="Copy install command">Copy</button>
-          </div>
-          <p class="hero-note"><span class="dot" aria-hidden="true"></span> No API key needed to try the demo. Runs offline, touches nothing.</p>
+          <p class="hero-note"><span class="dot" aria-hidden="true"></span> Extract the ZIP, open Lowgear.exe and choose Offline demo. No API key required.</p>
           <dl class="facts">
             <div><dt>Platform</dt><dd>Windows 10 / 11</dd></div>
-            <div><dt>Runtime</dt><dd>Python 3.11+</dd></div>
+            <div><dt>Portable ZIP</dt><dd>Python included</dd></div>
             <div><dt>Models</dt><dd>Any vision endpoint</dd></div>
           </dl>
         </div>
@@ -284,44 +279,41 @@
             <p class="eyebrow">Quickstart</p>
             <h2>From zero to a first proposal.</h2>
           </div>
-          <p class="section-lead">The demo needs no key and no network. A dry run needs one vision-capable model; a live run needs you in the loop.</p>
+          <p class="section-lead">Extract the whole ZIP and keep the _internal folder. Open Lowgear.exe, click Offline demo and choose Open last report. The simulated desktop works without internet.</p>
         </div>
 
         <div class="start-grid">
           <div class="terminal" aria-label="Quickstart commands">
             <div class="terminal-head">
               <span class="dots"><i></i><i></i><i></i></span>
-              <span>powershell or bash</span>
+              <span>Windows ZIP · PowerShell</span>
             </div>
             <div class="terminal-body">
-              <div class="term-line"><span class="prompt">$</span><code>pipx install "git+https://github.com/Luminousyyh/lowgear.git"</code><button class="copy copy-dark" type="button" data-copy='pipx install "git+https://github.com/Luminousyyh/lowgear.git"' aria-label="Copy install command">Copy</button></div>
-              <div class="term-line"><span class="prompt">$</span><code>lowgear demo</code><span class="term-note">offline tour · simulated desktop</span></div>
-              <div class="term-line"><span class="prompt">$</span><code>lowgear doctor</code><span class="term-note">dependencies, display, model env</span></div>
-              <div class="term-line"><span class="prompt">$</span><code>lowgear app</code><span class="term-note">control desk · preview, approve, STOP, voice goal</span></div>
-              <div class="term-line"><span class="prompt">$</span><code>lowgear live --engine fallback</code><span class="term-note">continuous voice · or --engine realtime</span></div>
+              <div class="term-line"><span class="prompt">$</span><code>.\Lowgear.exe</code><span class="term-note">open the desktop window</span></div>
+              <div class="term-line"><span class="prompt">$</span><code>.\lowgear-cli.exe demo</code><button class="copy copy-dark" type="button" data-copy=".\lowgear-cli.exe demo" aria-label="Copy demo command">Copy</button></div>
+              <div class="term-line"><span class="prompt">$</span><code>.\lowgear-cli.exe doctor</code><span class="term-note">check your environment</span></div>
               <div class="term-gap" aria-hidden="true"></div>
-              <div class="term-line"><span class="prompt">$</span><code>export LOWGEAR_MODEL="your-vision-model"</code><button class="copy copy-dark" type="button" data-copy='export LOWGEAR_MODEL="your-vision-model"' aria-label="Copy model export">Copy</button></div>
-              <div class="term-line"><span class="prompt">$</span><code>lowgear run "Open Notepad and type: Remember to stretch."</code><span class="term-note">dry run · proposes step one</span></div>
-              <div class="term-line"><span class="prompt">$</span><code>lowgear run "Open Notepad and type: Remember to stretch." --live</code><span class="term-note">asks before every action</span></div>
+              <div class="term-line"><span class="prompt">$</span><code>.\lowgear-cli.exe --help</code><span class="term-note">explore commands and modes</span></div>
+              <div class="term-line"><span class="prompt">$</span><code>.\lowgear-cli.exe --version</code><span class="term-note">lowgear 0.4.0</span></div>
             </div>
           </div>
 
           <aside class="start-aside">
             <div class="need">
-              <h3>What you need</h3>
+              <h3>Try your own goal</h3>
               <ul class="ticks">
-                <li><span aria-hidden="true">✓</span> Windows 10 or 11, Python 3.11+</li>
-                <li><span aria-hidden="true">✓</span> A vision-capable model on an OpenAI-compatible endpoint</li>
-                <li><span aria-hidden="true">✓</span> An API key only if your endpoint asks for one</li>
-                <li><span aria-hidden="true">✓</span> For local models: Ollama, LM Studio, or vLLM with no key</li>
-                <li><span aria-hidden="true">✓</span> Optional: a microphone and an OpenAI-compatible speech endpoint for voice goals</li>
+                <li><span aria-hidden="true">✓</span> Open Model setup. Enter a vision model ID, base URL and any required key.</li>
+                <li><span aria-hidden="true">✓</span> Test sample sends a generated image to the server. API charges may apply.</li>
+                <li><span aria-hidden="true">✓</span> Choose Use for session, then enter a goal.</li>
+                <li><span aria-hidden="true">✓</span> Close private windows. Dry run sends a real screenshot without acting.</li>
+                <li><span aria-hidden="true">✓</span> Review each live action. Press STOP or double Esc to stop.</li>
               </ul>
             </div>
             <div class="model-chips" aria-label="Compatible model providers">
               <span>OpenAI</span><span>OpenRouter</span><span>Ollama</span><span>LM Studio</span><span>vLLM</span><span>your gateway</span>
             </div>
             <a class="text-link" href="https://github.com/Luminousyyh/lowgear/blob/main/docs/providers.md">Model setup and troubleshooting <span aria-hidden="true">↗</span></a>
-            <p class="small-note">macOS and Linux reuse the same libraries but are not validated in v0.3. Primary display only.</p>
+            <p class="small-note">Unsigned Windows build. See the <a href="https://github.com/Luminousyyh/lowgear/blob/main/docs/download.md">download guide</a> for checksums and Python setup on macOS and Linux.</p>
           </aside>
         </div>
       </div>
@@ -359,14 +351,14 @@
     <section class="section roadmap" id="roadmap">
       <div class="wrap roadmap-grid">
         <div>
-          <p class="eyebrow">Status · v0.3</p>
-          <h2>Four modes.<br>Live voice. Your account.</h2>
-          <p class="section-lead">v0.3 adds background and guide modes, a Realtime voice session with a turn-taking fallback, spoken replies, an MCP server, a tray icon, push-to-talk, and Codex/ChatGPT account reuse. Realtime audio is verified with local protocol fixtures until a compatible live model key is supplied.</p>
-          <a class="btn btn-dark" href="https://github.com/Luminousyyh/lowgear/releases/tag/v0.3.0">Release notes <span aria-hidden="true">↗</span></a>
+          <p class="eyebrow">Status · v0.4</p>
+          <h2>One download.<br>Two ways to run.</h2>
+          <p class="section-lead">The Windows ZIP includes the control desk and command-line tools. Start offline, inspect the report, then connect a vision model when you are ready.</p>
+          <a class="btn btn-dark" href="https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0">Release notes <span aria-hidden="true">↗</span></a>
         </div>
         <div class="road-cols">
           <div class="road-col">
-            <h3><span class="now" aria-hidden="true"></span> In v0.3</h3>
+            <h3><span class="now" aria-hidden="true"></span> In v0.4</h3>
             <ul>
               <li>Four modes: dry-run, drive, background (UI Automation), guide (overlay)</li>
               <li>Realtime voice session + turn-taking STT/planner/TTS fallback</li>

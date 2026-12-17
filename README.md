@@ -24,6 +24,19 @@
   <a href="README.zh-CN.md">中文</a>
 </p>
 
+## [Download for Windows x64 ↓](https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/Lowgear-Windows-x64.zip)
+
+**Windows 10 / 11 · Portable ZIP · Python included**
+
+[All downloads and SHA-256 checksums](https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0) · [Troubleshooting](docs/download.md) · [Python wheel](https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/lowgear-0.4.0-py3-none-any.whl)
+
+1. **Extract All** and open **Lowgear.exe**. Keep the `_internal` folder beside it.
+2. Click **Offline demo**, then **Open last report**. Watch a note being created and saved on a simulated desktop. No credentials, internet, or changes to your real desktop.
+3. For your own tasks, choose **Model setup**. Enter a vision model ID, base URL and any required key. **Test sample** sends a generated image to the server and may incur charges. **Use for session** applies the settings until you quit.
+4. Close private windows before **Dry run**, which sends your real screen to the model. **Go live** can control the desktop. Keep confirmation set to **all**. Use **STOP** or double Esc to stop.
+
+Windows may show a warning for the unsigned build. Check the [download guide](docs/download.md). The tray menu reopens the window or quits the process. The terminal command in the ZIP is `.\lowgear-cli.exe`.
+
 <p align="center">
   <img src="assets/loop.svg" alt="The Lowgear loop: observe, plan, gate, act, record, then take a fresh screenshot." width="900">
 </p>
@@ -33,24 +46,23 @@ OpenAI-compatible model, and it works through the task **one action at a time**:
 screenshot, propose a single click or keystroke, wait for your approval, carry it out, and write
 down what happened.
 
-It is built for the opposite of a speed race. There is no hidden daemon and no telemetry. A run is
-a dry run unless you pass `--live`, every live action is confirmed by default, and each step ends
+The default `lowgear run` command proposes one action. Select `--live` or an explicit mode to go further. Each step ends
 up in a local trace and a shareable HTML report. On Windows you can drive it from the terminal or
 from a native **control desk** with a live screen preview, in-window Approve / Decline buttons, a
 one-click STOP, optional spoken goals, and a global **double-tap Esc** emergency stop.
 
-> **v0.3 scope.** Lowgear is not a sandbox. Windows 10/11 is the validated platform. It now has
+> **v0.4 scope.** Lowgear is not a sandbox. Windows 10/11 is the primary platform. It has
 > four modes (**dry-run, drive, background, guide**), a Realtime voice session plus a turn-taking
 > voice fallback, TTS replies, MCP server, tray icon, push-to-talk, API-key/OS-keyring providers,
 > and Codex/ChatGPT account reuse. Realtime audio/video is verified with local protocol fixtures;
 > a real Realtime provider needs a key/model that supports it. Read [Safety](docs/safety.md) first.
 
-## Try it in 30 seconds
+## Python quickstart
 
-Requires Python 3.11+ and Windows 10/11. No API key is needed for the demo.
+For Windows, macOS or Linux with Python 3.11–3.13 and pipx. The Windows ZIP already includes the runtime and CLI.
 
 ```bash
-pipx install "git+https://github.com/Luminousyyh/lowgear.git"
+pipx install "https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/lowgear-0.4.0-py3-none-any.whl"
 lowgear demo
 lowgear doctor
 ```
@@ -70,7 +82,7 @@ Prefer a virtual environment?
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install "git+https://github.com/Luminousyyh/lowgear.git"
+pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 lowgear demo
 ```
 
@@ -105,10 +117,10 @@ Prefer a window to a prompt? Launch the control desk with `lowgear app`:
 The control desk runs the same loop and writes the same traces and reports. It adds a live preview
 of exactly what the model sees, in-window approval, a one-click STOP, and a **Speak goal** button.
 
-**Voice goal (optional).** Voice input needs a microphone and the optional extra:
+**Voice goal (optional).** The Windows ZIP includes the audio libraries. Python installs can add the voice extra in a virtual environment. Both need a microphone and a speech endpoint.
 
 ```bash
-pip install "lowgear[voice]"
+python -m pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 export LOWGEAR_STT_MODEL="whisper-1"     # or a local speech model on your endpoint
 lowgear run --voice --live
 ```
@@ -121,7 +133,7 @@ trace. See [docs/providers.md](docs/providers.md#voice-goals).
 <summary>What a run looks like</summary>
 
 ```text
-lowgear 0.2.0 · live · model your-vision-model · backend desktop
+lowgear 0.4.0 · live · model your-vision-model · backend desktop
 
 Step 1: observed 1280x800 screenshot
   propose  click at (42, 18)
@@ -144,7 +156,7 @@ Coordinates are pixels in that image; Lowgear maps them back to your screen.
 
 Lowgear is deliberately slow because it is touching a real desktop.
 
-- **Dry run by default.** `lowgear run` without `--live` proposes one step and executes nothing.
+- **Dry run by default.** The default `lowgear run` proposes one step. Specifying a live mode can execute actions.
 - **Approval before action.** Live mode defaults to `--confirm all`. `--confirm risky` auto-approves
   plain clicks, scrolling, and waits, but asks before typing, dragging, right-clicking, or shortcuts
   with a modifier. `--confirm none` must be requested explicitly.
@@ -157,8 +169,8 @@ Lowgear is deliberately slow because it is touching a real desktop.
 - **Local, opt-in records.** Traces stay in `runs/`. Screenshots are not saved unless you pass
   `--save-screenshots`; typed text is redacted unless you pass `--record-text`. There is no
   telemetry.
-- **Keys stay out of arguments.** The API key is read only from `LOWGEAR_API_KEY`, never from a
-  CLI flag, and is removed from provider error messages.
+- **Model credentials.** Model setup uses a session-only key. The CLI supports environment variables
+  and provider-specific credential storage. See [authentication](docs/auth.md).
 
 These controls reduce risk; they do not make the agent safe to leave unattended on a machine with
 valuable data. Clicking a "Delete" button looks like any other click, and text visible on screen is
@@ -190,13 +202,13 @@ model and read [docs/safety.md](docs/safety.md).
   - **background** reads the foreground window's UI Automation tree and acts through `invoke`,
     `set_value`, `toggle`, `select`, `focus` without moving the pointer or typing into other apps.
     Password fields are never read or filled; unsupported controls fail explicitly. Needs
-    `pip install "lowgear[background]"`. See [docs/modes.md](docs/modes.md).
+    `python -m pip install "lowgear[background] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"`. See [docs/modes.md](docs/modes.md).
   - **guide** draws click/type annotations on a click-through overlay with Next/Stop and never sends
     input.
 - **Realtime live voice** — `lowgear live --engine realtime` connects to the OpenAI Realtime
   WebSocket protocol: streaming PCM16 microphone audio, spoken replies, change-gated screen frames,
   `computer_action` / `look` tools, barge-in, and policy/confirmation before actions. Needs
-  `pip install "lowgear[realtime]"` and a realtime model.
+  `python -m pip install "lowgear[realtime] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"` and a realtime model.
 - **Turn-taking fallback** — `lowgear live --engine fallback` uses VAD → STT → the existing loop →
   TTS, so any STT + vision planner works. `--engine` is selectable in the control desk too.
 - **TTS** — system speech (Windows SAPI / macOS `say` / `espeak`/`spd-say`) or OpenAI-compatible
@@ -220,7 +232,7 @@ model and read [docs/safety.md](docs/safety.md).
 **pipx (recommended for the CLI):**
 
 ```bash
-pipx install "git+https://github.com/Luminousyyh/lowgear.git"
+pipx install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 ```
 
 **pip in a virtual environment:**
@@ -228,14 +240,14 @@ pipx install "git+https://github.com/Luminousyyh/lowgear.git"
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install "git+https://github.com/Luminousyyh/lowgear.git"
+pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 ```
 
 **With voice support:**
 
 ```bash
-pipx install "lowgear[voice] @ git+https://github.com/Luminousyyh/lowgear.git"
-# or, in a virtual environment: pip install "lowgear[voice] @ git+https://github.com/Luminousyyh/lowgear.git"
+pipx install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+# or, in a virtual environment: pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 ```
 
 **From a clone (for development):**
@@ -250,7 +262,7 @@ pytest
 lowgear demo
 ```
 
-Lowgear is not on PyPI. GitHub Releases include built wheel and source archives.
+Lowgear is distributed through GitHub Releases as a Windows ZIP, a Python wheel and source archives.
 
 ## Use any model
 
@@ -379,61 +391,35 @@ own the record. Read [docs/architecture.md](docs/architecture.md) for the map an
 
 ## What leaves your computer
 
-- **Sent to your model endpoint, every step:** the annotated screenshot, your goal, the step
-  number, cursor position, and a short summary of the last up-to-four action results.
-- **Sent only when you use `--voice` or Speak goal:** a 5-second WAV clip to
-  `{LOWGEAR_BASE_URL}/audio/transcriptions`. The audio is not saved in the trace.
-- **Never sent:** clipboard contents, files, environment variables, API keys (the key is only sent
-  as the `Authorization` header to your configured endpoint), or any telemetry.
-- **Stored locally in `runs/`:** trace events, and only with opt-in flags, annotated screenshots
-  and typed text. The report is a single HTML file with no external network requests.
-
-Lowgear has no password-field detection. If a password manager, banking page, or private document
-is visible, it can be in the next screenshot. Use dry runs, a local model, or keep those windows
-out of the task.
-
-## Where it fits
-
-| | OpenAI Skydive | Freefall | Lowgear |
-| --- | --- | --- | --- |
-| Shape | Hosted desktop agent in ChatGPT | Open-source macOS voice + screen app | Open-source Windows-first CLI + control desk |
-| Interaction | Continuous screen and voice | Streaming screen, voice, menu-bar app | One screenshot, one action, one approval; spoken goal input; double-Esc stop |
-| Models | OpenAI | Many providers and local models | Any OpenAI-compatible vision endpoint and STT endpoint |
-| Best for | Hands-free speed on macOS | A polished macOS desktop companion | Auditable, step-by-step automation and experimentation |
-
-Freefall is a strong choice if you want a native macOS voice agent with continuous streaming today.
-Lowgear covers the same core (see the screen, control the real mouse and keyboard, speak a goal,
-ask before acting, stop from anywhere) with a different trade-off: one action at a time, a small
-readable loop, and a control desk on Windows. It does **not** yet stream live video/audio to a
-realtime model, run in a pointer-free background mode, or draw guide overlays. Facts about other
-projects change; check their repositories for current details.
+- Offline demo uses only a scripted provider and generated images. Its report contains simulated screenshots.
+- Test sample sends a generated image and sample goal to the selected planner.
+- Real planning sends the annotated screen, task and recent results to your model. A dry run shares the same input as live planning.
+- Voice features may send microphone audio, screen frames and text to your chosen services. See [live voice](docs/live.md).
+- Traces and reports stay on disk. Treat them as private. Goals, replies and screen content can contain sensitive information even when typed text is redacted. Real task screenshots are saved only when requested.
 
 ## Platform support
 
-| Platform | Status in v0.2 | Notes |
+| Platform | Status in v0.4 | Notes |
 | --- | --- | --- |
-| Windows 10/11 | Validated | Primary target. Primary display only. Control desk, voice goal, and double-Esc stop live-tested. |
-| macOS | Code path present, not validated | Needs Accessibility and Screen Recording permissions. |
-| Linux | Code path present, not validated | X11 expected; Wayland input and capture can be restricted. |
+| Windows 10/11 | Portable x64 | Primary target. Primary display only. Control desk, voice goal, and double-Esc stop live-tested. |
+| macOS | Python demo in CI | Needs Accessibility and Screen Recording permissions. |
+| Linux | Python demo in CI | X11 expected; Wayland input and capture can be restricted. |
 
 The control desk needs Tkinter (included with the standard Windows and macOS Python installers and
 with most desktop Linux Python packages). Voice goals additionally need a microphone and the
-`voice` extra. The test suite never opens a real window, microphone, or keyboard hook.
+`voice` extra. The Windows smoke test runs the desk off screen with hotkeys and tray integration disabled.
 
 Python 3.11, 3.12, and 3.13 are supported. The test suite never moves the mouse or keyboard; it uses
 a simulated backend and a fake capture.
 
 ## Limits and roadmap
 
-**Known limits in v0.2**
+**Known limits**
 
-- Primary display only; no multi-monitor support.
-- No continuous realtime video/audio streaming to a model, no spoken replies (TTS), and no
-  continuous conversation. Voice input records a short clip per goal.
-- No pointer-free background mode and no guide-only overlay mode.
-- No password-field awareness or secure-input exclusion.
-- One built-in planner format (OpenAI-compatible vision chat), no native Anthropic or Gemini APIs
-  (use an OpenAI-compatible gateway if needed).
+- The desktop backend captures the primary display. Screen images may include sensitive text.
+- Background mode requires UI Automation support in the target Windows app.
+- Audio features require suitable devices, service credentials and models. The packaged runtime includes the client libraries.
+- Model setup configures the desktop vision planner for this session. It does not configure speech services or the CLI.
 - No replay engine. The report is for inspection, not deterministic re-execution.
 - The emergency stop is cooperative: an in-flight model request must return before Lowgear stops.
   A decline ends the run rather than asking for an alternative step.
@@ -464,18 +450,9 @@ local Ollama, LM Studio, or vLLM. `lowgear demo` needs no model at all.
 That is not recommended on a machine you care about. Lowgear is not sandboxed and cannot promise
 that a plausible-looking click is harmless.
 
-**Does it have voice like Freefall or Skydive?**
-It has voice **goals**: `lowgear run --voice` or the control desk's Speak goal records a short clip
-and transcribes it through an OpenAI-compatible `/audio/transcriptions` endpoint. It does not yet
-hold a continuous spoken conversation, stream audio to a realtime model, or speak replies. Those
-are tracked in the roadmap above, alongside realtime video streaming, background mode, and guide
-overlays.
-
-**Why not stream video like Skydive or Freefall?**
-Streaming is faster and harder to audit, and it needs a realtime audio/video model session. Lowgear
-v0.2 takes a fresh screenshot after each confirmed action, which keeps each decision inspectable,
-easy to log, and cheap for local models. A realtime session is the next major milestone, not a
-hidden switch.
+**How do I use speech?**
+Choose Speak goal for one transcription, or Live voice for realtime or turn-taking sessions. The
+[voice guide](docs/live.md) explains the separate providers, model requirements and privacy tradeoffs.
 
 **Does it record my screen?**
 Only if you ask. Screenshots exist in memory and are sent to the model endpoint you configured.

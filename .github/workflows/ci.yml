@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/*"]
   pull_request:
 
 permissions:
@@ -17,6 +17,9 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
         python-version: ["3.11", "3.13"]
+        include:
+          - os: macos-latest
+            python-version: "3.12"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,6 +35,28 @@ jobs:
         run: lowgear demo --out runs-ci
       - name: Version
         run: lowgear --version
+
+  portable:
+    name: Windows x64 · portable desktop and CLI
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Install desktop and packaging dependencies
+        run: python -m pip install ".[full]" "pyinstaller>=6.16,<7"
+      - name: Build and test the extracted ZIP
+        run: python packaging/windows/build_portable.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lowgear-Windows-x64
+          path: dist/Lowgear-Windows-x64.zip
+          compression-level: 0
+          if-no-files-found: error
 
   package:
     name: Build and install wheel
@@ -51,3 +76,8 @@ jobs:
           fresh/bin/python -m pip install dist/*.whl
           fresh/bin/lowgear --version
           fresh/bin/lowgear demo --out runs-wheel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lowgear-Python
+          path: dist/*
+          if-no-files-found: error

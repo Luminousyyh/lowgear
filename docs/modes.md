@@ -29,7 +29,7 @@ actions instead of coordinates:
   refused.
 - If a control lacks the required pattern, Lowgear returns an explicit error and suggests drive
   mode. It never falls back to mouse clicks or keystrokes.
-- Windows-first. Install the optional extra: `pip install "lowgear[background]"`.
+- Windows-first. Install the optional extra: `python -m pip install "lowgear[background] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"`.
 - UIA trees vary by toolkit. Classic Win32/WinUI/WPF apps expose the most; Tkinter apps expose
   little beyond a window and blank panes.
 

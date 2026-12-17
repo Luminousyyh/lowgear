@@ -56,10 +56,11 @@ class TrayController:
         except Exception:
             return False
         try:
-            items = [
-                pystray.MenuItem(label, (lambda action=action: self.dispatch(action)))
-                for label, action in MENU_ACTIONS
-            ]
+            # pystray passes the icon to one-argument callbacks, even with a default.
+            def handler(action):
+                return lambda icon, item: self.dispatch(action)
+
+            items = [pystray.MenuItem(label, handler(action)) for label, action in MENU_ACTIONS]
             icon = pystray.Icon("lowgear", tray_icon_image(), "Lowgear", menu=pystray.Menu(*items))
             self._icon = icon
             self._thread = threading.Thread(target=icon.run, daemon=True)

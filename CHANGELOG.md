@@ -4,6 +4,19 @@ All notable changes to Lowgear are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-17
+
+### Added
+- A portable Windows x64 ZIP with the desktop, CLI, runtime and optional dependencies.
+- Offline demo in the control desk, with simulated frames, STOP and a local HTML report.
+- Session-only vision model setup, local server presets and an optional test using a generated image.
+- A Windows job that unpacks the archive and checks both programs without Python on PATH.
+- macOS coverage for the Python tests and offline demo.
+
+### Fixed
+- Tray callbacks now dispatch the selected menu action.
+- Desktop reports go to a user-owned folder even if the application directory is read-only.
+
 ## [0.3.0] - 2026-12-17
 
 "Live Desk": complete the desktop-agent surface with modes, realtime voice, MCP, accounts, and tray.
@@ -106,6 +119,7 @@ First public pre-release. Windows-first CLI, no PyPI package.
 - Primary display only; no multi-monitor, voice, streaming, tray app, or background mode.
 - No password-field detection, sandboxing, replay engine, or native Anthropic/Gemini adapters.
 
+[0.4.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.1.0

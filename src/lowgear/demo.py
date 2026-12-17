@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from .backends.simulated import SimulatedBackend
 from .loop import RunResult, run_task
+from .observe import Observation
 from .providers.scripted import ScriptedProvider
 
 DEMO_GOAL = "Create a short note in the demo desktop and save it."
@@ -26,6 +27,9 @@ def demo_script() -> list[dict[str, Any]]:
 def run_demo(
     out_dir: str | Path = "runs",
     on_event: Callable[[dict[str, Any]], None] | None = None,
+    *,
+    on_observation: Callable[[Observation], None] | None = None,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> RunResult:
     """Run the built-in demo. No network, API key, or real input is used."""
     backend = SimulatedBackend()
@@ -44,7 +48,11 @@ def run_demo(
         out_dir=out_dir,
         confirm=None,
         on_event=on_event,
+        on_observation=on_observation,
+        stop_requested=stop_requested,
     )
+    if result.status == "interrupted":
+        return result
     if result.status != "finished" or not backend.state.get("saved"):
         raise RuntimeError(f"The built-in demo did not finish as expected (status: {result.status}).")
     return result

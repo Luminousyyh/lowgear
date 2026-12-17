@@ -101,7 +101,9 @@ def test_version_and_help_exit_cleanly(capsys):
     with pytest.raises(SystemExit) as raised:
         main(["--version"])
     assert raised.value.code == 0
-    assert "lowgear 0.3.0" in capsys.readouterr().out
+    from lowgear import __version__
+
+    assert f"lowgear {__version__}" in capsys.readouterr().out
     with pytest.raises(SystemExit) as raised:
         main(["--help"])
     assert raised.value.code == 0

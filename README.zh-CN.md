@@ -22,25 +22,37 @@
   <a href="README.md">English</a>
 </p>
 
+## [下载 Windows x64 免安装版 ↓](https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/Lowgear-Windows-x64.zip)
+
+**Windows 10 / 11 · 内置 Python 运行环境 · 无需安装 Git**
+
+[全部下载与 SHA-256 校验值](https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0) · [排查常见问题](docs/download.md) · [Python 安装包](https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/lowgear-0.4.0-py3-none-any.whl)
+
+1. 完整解压 ZIP，保留旁边的 `_internal` 目录，双击 **Lowgear.exe**。
+2. 点 **Offline demo**，再点 **Open last report**。离线演示会在模拟桌面上新建、填写和保存便签，无需联网或 API Key。
+3. 要执行自己的任务，点 **Model setup**，填写视觉模型 ID、服务地址和需要的密钥。**Test sample** 只发送内置示例图，服务商可能收费。点 **Use for session** 应用配置，退出进程后失效。
+4. 先关闭隐私窗口。**Dry run** 会将真实屏幕发给模型，只给出建议。**Go live** 可以操作真实桌面，建议保留 **Confirm → all** 逐步审批。点击 **STOP** 或连按两次 Esc 可请求停止。
+
+当前免安装版未签名，Windows 可能提示未知发布者。请核对发布页的 SHA-256 校验值。若关闭后窗口隐藏，可在系统托盘菜单中重新打开或退出。桌面报告位于 `%LOCALAPPDATA%\Lowgear\runs`，压缩包里的命令行程序为 `lowgear-cli.exe`。
+
 Lowgear 是一个面向 Windows 的小型、可读的桌面智能体。告诉它目标，接入任意支持图像输入的
 OpenAI 兼容模型，它会**一次只做一步**：看一张新截图，提出一个点击或按键，等你确认，执行，
 然后把发生的事记下来。
 
-它不追求速度：没有后台常驻进程，也没有遥测。不加 `--live` 就只做干跑；实时模式默认每一步都要
+它不追求速度：没有后台常驻进程，也没有遥测。使用默认参数时只做干跑；实时模式默认每一步都要
 你确认；每一步都会写入本地 trace 和可分享的 HTML 报告。在 Windows 上，你可以从终端运行，也可以
 打开原生**控制台**：实时预览模型看到的画面、在窗口内批准/拒绝、一键 STOP、可选语音目标，以及
 任意位置**双击 Esc** 紧急停止。
 
-> **v0.2 范围。** Lowgear 不是沙箱；在 Windows 10/11 上验证，只控制主显示器，通过 OpenAI 兼容的
-> `/chat/completions` 调用模型。语音目标使用 `/audio/transcriptions` 接口；暂不支持连续音视频
-> 流式对话。让它执行真实任务前，请先读 [安全说明](docs/safety.md)（英文）。
+> Lowgear 可以操作主显示器上的应用。执行真实任务前请先读 [安全说明](docs/safety.md)。
+> [后台与引导模式](docs/modes.md)、[语音](docs/live.md) 和 [MCP 服务](docs/mcp.md) 有各自的使用条件。
 
-## 30 秒上手
+## 使用 Python 安装
 
-需要 Python 3.11+ 和 Windows 10/11。演示不需要 API Key：
+适用于已安装 Python 3.11–3.13 和 pipx 的 Windows、macOS 或 Linux 用户。Windows 免安装版可直接跳过这一步。
 
 ```bash
-pipx install "git+https://github.com/Luminousyyh/lowgear.git"
+pipx install "https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/lowgear-0.4.0-py3-none-any.whl"
 lowgear demo
 lowgear doctor
 ```
@@ -60,7 +72,7 @@ lowgear app
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install "git+https://github.com/Luminousyyh/lowgear.git"
+pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 lowgear demo
 ```
 
@@ -95,7 +107,7 @@ lowgear run "打开记事本，输入一条提醒我活动的短句。" --live
 **语音目标（可选）** 需要麦克风和可选依赖：
 
 ```bash
-pip install "lowgear[voice]"
+python -m pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 export LOWGEAR_STT_MODEL="whisper-1"     # 或你端点上的本地语音模型
 lowgear run --voice --live
 ```
@@ -108,7 +120,7 @@ Lowgear 录制 5 秒（`--voice-seconds`），把 WAV 发到 `{LOWGEAR_BASE_URL}
 <summary>一次运行大致是这样</summary>
 
 ```text
-lowgear 0.2.0 · live · model your-vision-model · backend desktop
+lowgear 0.4.0 · live · model your-vision-model · backend desktop
 
 Step 1: observed 1280x800 screenshot
   propose  click at (42, 18)
@@ -131,7 +143,7 @@ Lowgear 会把它映射回真实屏幕。
 
 Lowgear 故意很慢，因为它动的是真实桌面：
 
-- **默认干跑。** 不加 `--live` 的 `lowgear run` 只提议一步，不执行。
+- **默认干跑。** 默认的 `lowgear run` 只提议一步。显式指定实时模式后可以执行操作。
 - **先确认再动手。** 实时模式默认 `--confirm all`。`--confirm risky` 自动放行普通左键、滚动和
   等待，但输入文字、拖动、右键、带修饰键的快捷键仍需确认；`--confirm none` 必须显式指定。
 - **硬拒绝始终生效。** `ctrl+alt+delete` 在任何模式下都会被拒绝；动作坐标不能超出观察截图。
@@ -140,8 +152,7 @@ Lowgear 故意很慢，因为它动的是真实桌面：
   协作式停止，正在进行的模型请求返回后才会退出。
 - **记录留在本地且需显式开启。** trace 写在 `runs/`；不加 `--save-screenshots` 不保存截图，
   不加 `--record-text` 会对输入文本脱敏；没有遥测。
-- **密钥不进入参数。** API Key 只从 `LOWGEAR_API_KEY` 读取，不提供命令行参数，并会从模型错误
-  信息中移除。
+- **模型密钥。** 图形窗口使用本次会话输入的密钥。命令行支持环境变量和系统凭据存储，详见[配置说明](docs/auth.md)。
 
 这些措施降低风险，但**不能**让它在存放重要数据的机器上无人值守地运行：点击“删除”按钮和
 普通点击看起来一样；屏幕上的文字会发给你配置的模型；Lowgear 不是沙箱。处理敏感内容时请使用
@@ -161,12 +172,12 @@ Lowgear 故意很慢，因为它动的是真实桌面：
 
 ```bash
 # 推荐：pipx 安装命令行工具
-pipx install "git+https://github.com/Luminousyyh/lowgear.git"
+pipx install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 
 # 或虚拟环境
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install "git+https://github.com/Luminousyyh/lowgear.git"
+pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 
 # 从源码开发
 git clone https://github.com/Luminousyyh/lowgear.git
@@ -254,55 +265,29 @@ lowgear run "..." --live --save-screenshots --record-text
 `loop.py` 负责有界状态机，`policy.py` 负责审批规则，`providers/` 与 `backends/` 是可替换的
 接口。详见 [docs/architecture.md](docs/architecture.md) 和 [docs/extending.md](docs/extending.md)。
 
-## 哪些数据会离开电脑
+## 数据与隐私
 
-- **每一步发给模型端点**：带网格的截图、目标、步数、光标位置、最近最多四步的结果摘要。
-- **不会发送**：剪贴板内容、文件、环境变量、API Key（只作为 `Authorization` 头发给你配置的端点）、
-  遥测。
-- **只存在本地 `runs/`**：trace 事件；截图和输入文本必须用参数显式开启保存。报告是单文件 HTML，
-  不加载外部网络资源。
+离线演示只使用生成的画面。Test sample 会把示例图发给所选模型。真实任务的 Dry run 和 Go live 都会发送当前屏幕、目标和最近的操作结果。语音功能可能向服务商发送麦克风音频、文字和画面，详见[语音说明](docs/live.md)。
 
-Lowgear 不会识别密码框。密码管理器、网银页面或私密文档出现在屏幕上时，下一张截图就可能包含
-它们。请先用干跑、本地模型，或避免让这些窗口出现在任务里。
-
-## 与 Skydive、Freefall 的定位差异
-
-| | OpenAI Skydive | Freefall | Lowgear |
-| --- | --- | --- | --- |
-| 形态 | ChatGPT 中的托管桌面智能体 | 开源 macOS 语音 + 屏幕应用 | 开源、Windows 优先的 CLI + 控制台 |
-| 交互 | 连续屏幕与语音 | 流式屏幕、语音、菜单栏应用 | 一张截图、一个动作、一次确认；语音目标；双击 Esc 停止 |
-| 模型 | OpenAI | 多家模型与本地模型 | 任意 OpenAI 兼容视觉与语音转写端点 |
-| 适合 | macOS 上的免手操作与速度 | 完整的 macOS 桌面助手体验 | 可审计的单步自动化与实验 |
-
-如果你今天就需要带连续流式交互的成熟 macOS 语音助手，Freefall 很合适；Lowgear 覆盖同样的核心
-（看屏幕、控制真实鼠标键盘、说出目标、动手前询问、任意位置停止），但做了不同取舍：一次一步、
-循环小而可读、Windows 上有控制台。它**尚未**实现实时音视频流式模型会话、不接管指针的后台模式
-或引导标注模式。其他项目情况会变化，请以各自仓库为准。
+运行报告和记录保存在本机。分享前检查目标、回复、截图和文字中是否有敏感信息。
 
 ## 平台支持
 
-| 平台 | v0.2 状态 | 说明 |
+| 平台 | v0.4 状态 | 说明 |
 | --- | --- | --- |
 | Windows 10/11 | 已验证 | 主要目标；仅主显示器 |
-| macOS | 代码路径存在，未验证 | 需要辅助功能与屏幕录制权限 |
-| Linux | 代码路径存在，未验证 | 预期 X11；Wayland 下输入和截屏可能受限 |
+| macOS | Python 离线演示纳入 CI | 需要辅助功能与屏幕录制权限 |
+| Linux | Python 离线演示纳入 CI | 预期 X11；Wayland 下输入和截屏可能受限 |
 
 支持 Python 3.11、3.12、3.13。测试套件使用模拟后端和假截屏，从不移动真实鼠标或键盘。
 
-## 已知限制与路线图
+## 已知限制
 
-- 仅主显示器，不支持多显示器
-- 没有连续实时音视频流、语音回复（TTS）或连续对话；语音输入是每次目标录一段短音频
-- 没有不接管指针的后台模式，也没有只做标注的引导模式
-- 没有密码框识别或安全输入排除
-- 只有 OpenAI 兼容视觉对话这一种规划接口，没有原生 Anthropic/Gemini 适配
-- 没有重放引擎；报告用于查看，不是确定性重执行
-- 紧急停止是协作式的：正在进行的模型请求返回后才会退出
-- 还没有 MCP server
-
-路线图：实时流式会话（屏幕帧与音频）、后台模式与引导标注模式、系统托盘与全局按住说话键、
-MCP server、策略文件、确定性回放与步骤对比、多显示器、macOS/Linux 验证、可选的辅助功能树
-观察。欢迎在 issue 里说明你的使用场景和优先级。
+- 只支持主显示器。真实任务可能将屏幕中的敏感内容发给模型。
+- Windows 后台模式依赖目标应用提供 UI Automation 接口。语音服务需要单独配置。
+- 图形窗口内输入的模型配置只用于当前进程的视觉规划，不会改动环境变量或命令行配置。
+- STOP 是协作式停止。已经发出的模型请求可能需要等到返回后才能退出。
+- 可以用报告检查过程。尚不支持确定性重放。
 
 ## 贡献与许可
 

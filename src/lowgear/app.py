@@ -19,6 +19,8 @@ from typing import Any
 
 from PIL import Image
 
+from .demo import run_demo
+from .desk_settings import desk_runs
 from .errors import LowgearError
 from .hotkeys import GlobalHotkeys, parse_combo
 from .loop import run_task
@@ -73,7 +75,8 @@ def _action_title(data: dict[str, Any]) -> str:
 
 
 class LowgearApp:
-    def __init__(self, root, tk, image_tk, initial_goal: str = "") -> None:
+    def __init__(self, root, tk, image_tk, initial_goal: str = "", *,
+                 integrations: bool = True, out_dir: Path | None = None) -> None:
         self.root = root
         self.tk = tk
         self.image_tk = image_tk
@@ -91,14 +94,18 @@ class LowgearApp:
         self.current_image: Image.Image | None = None
         self.preview_photo = None
         self.last_report: Path | None = None
+        self.out_dir = out_dir or desk_runs()
+        self.planner: OpenAICompatibleProvider | None = None
+        self.settings_window = None
+        self.demo_active = False
 
         self.goal_var = tk.StringVar(value=initial_goal)
         self.status_var = tk.StringVar(value="Idle")
         self.step_var = tk.StringVar(value="No proposal yet")
         self.title_var = tk.StringVar(value="Ready when you are")
-        self.why_var = tk.StringVar(value="Enter a goal, then choose Dry run or Go live.")
+        self.why_var = tk.StringVar(value="Start with Offline demo. For your own goal, choose Model setup, then Dry run.")
         self.policy_var = tk.StringVar(value="")
-        self.preview_caption = tk.StringVar(value="No frame yet. A dry run or live run shows the model's view here.")
+        self.preview_caption = tk.StringVar(value="No frame yet")
         self.mode_var = tk.StringVar(value="all")
         self.run_mode_var = tk.StringVar(value="drive")
         self.engine_var = tk.StringVar(value=os.environ.get("LOWGEAR_LIVE_ENGINE", "realtime"))
@@ -114,6 +121,15 @@ class LowgearApp:
 
         self._build()
         self.hotkey: GlobalHotkeys | None = None
+        self.tray = TrayController(lambda action: self.queue.put(("tray", action)))
+        self.tray_ok = False
+        if integrations:
+            self._start_integrations()
+        self._log("Offline demo uses a simulated desktop. No API key or network needed.")
+        self._log(f"Reports: {self.out_dir}")
+        root.after(70, self._poll)
+
+    def _start_integrations(self) -> None:
         try:
             self.hotkey = GlobalHotkeys(
                 on_escape=lambda: self.queue.put(("hotkey_stop",)),
@@ -122,19 +138,17 @@ class LowgearApp:
                 on_ptt_stop=lambda: self.queue.put(("ptt_stop",)),
             )
             self.hotkey.start()
+            self._log("Double-tap Esc to stop. Hold " + (os.environ.get("LOWGEAR_PTT_HOTKEY") or "ctrl+alt+space") + " to talk.")
         except Exception as exc:
             self.hotkey = None
             self._log(f"Global hotkeys unavailable: {exc}")
-        self.tray = TrayController(lambda action: self.queue.put(("tray", action)))
         self.tray_ok = self.tray.start()
-        self._log("Ready. Double-tap Esc to stop. Hold " + (os.environ.get("LOWGEAR_PTT_HOTKEY") or "ctrl+alt+space") + " to talk.")
-        root.after(70, self._poll)
+        if self.tray_ok:
+            self._log("Closing hides the window. Choose Quit Lowgear in the tray to exit.")
 
     def _model_hint(self) -> str:
-        import os
-
         model = os.environ.get("LOWGEAR_MODEL", "").strip()
-        return f"Model: {model}" if model else "Model: set LOWGEAR_MODEL as described in docs/providers.md"
+        return f"Model from environment: {model}" if model else "Offline demo ready    /    Model setup connects a vision planner for your own goals."
 
     # ---------- styling helpers ----------
 
@@ -215,8 +229,10 @@ class LowgearApp:
         )
         self.status_label.grid(row=0, column=2, rowspan=2, padx=(0, 12))
 
+        self.settings_button = self._button(header, "Model setup", self.model_setup)
+        self.settings_button.grid(row=0, column=3, rowspan=2, padx=(0, 12))
         self.stop_button = self._button(header, "STOP  ·  double Esc", self.emergency_stop, "danger")
-        self.stop_button.grid(row=0, column=3, rowspan=2)
+        self.stop_button.grid(row=0, column=4, rowspan=2)
         self.stop_button.configure(state="disabled")
 
         main = tk.Frame(root, bg=PAPER, padx=16, pady=14)
@@ -261,11 +277,13 @@ class LowgearApp:
 
         controls = tk.Frame(goal_inner, bg=CARD)
         controls.pack(fill="x")
+        self.demo_button = self._button(controls, "Offline demo", self.start_demo, "amber")
+        self.demo_button.pack(side="left", padx=(0, 8))
         self.dry_button = self._button(controls, "Dry run", lambda: self.start_run(False), "outline")
         self.dry_button.pack(side="left")
         self.live_button = self._button(controls, "Go live", lambda: self.start_run(True), "dark")
         self.live_button.pack(side="left", padx=(8, 0))
-        self.live_voice_button = self._button(controls, "Live voice", self.start_live_voice, "amber")
+        self.live_voice_button = self._button(controls, "Live voice", self.start_live_voice)
         self.live_voice_button.pack(side="left", padx=(8, 0))
 
         controls2 = tk.Frame(goal_inner, bg=CARD)
@@ -290,12 +308,12 @@ class LowgearApp:
         add_menu("Live engine:", self.engine_var, ("realtime", "fallback"))
         tk.Label(
             goal_inner,
-            text="Dry run proposes one step. Go live uses Mode (drive / background / guide) and Confirm. Live voice runs a continuous Realtime session, or a turn-taking fallback. Voice goals use a speech-to-text endpoint.",
+            text="Offline demo uses a simulated screen. Dry run sends a real screen to your model without acting. Go live uses your mode and approval settings.",
             bg=CARD,
             fg=MUTED,
             font=self._font(self.sans, 8),
             justify="left",
-            wraplength=580,
+            wraplength=465,
         ).pack(anchor="w", pady=(8, 0))
 
         # Preview card
@@ -457,6 +475,8 @@ class LowgearApp:
     def _set_running(self, running: bool) -> None:
         self.running = running
         state = "disabled" if running else "normal"
+        self.demo_button.configure(state=state)
+        self.settings_button.configure(state=state)
         self.dry_button.configure(state=state)
         self.live_button.configure(state=state)
         self.live_voice_button.configure(state="disabled" if running or self.voice_busy else "normal")
@@ -492,7 +512,7 @@ class LowgearApp:
             canvas.create_text(
                 width // 2,
                 height // 2 + 16,
-                text="Start a dry run or a live run to see the annotated screen.",
+                text="Choose Offline demo to try a simulated task.",
                 fill="#8d8575",
                 font=self._font(self.sans, 9),
             )
@@ -514,13 +534,56 @@ class LowgearApp:
 
     def _show_frame(self, image: Image.Image) -> None:
         self.current_image = image
-        self.preview_caption.set(f"Step {self.current_step} · {image.width} × {image.height} · in memory only")
+        source = "simulated" if self.demo_active else "in memory only"
+        self.preview_caption.set(f"Step {self.current_step} · {image.width} × {image.height} · {source}")
         self._render_preview()
 
     # ---------- run control ----------
 
+    def model_setup(self) -> None:
+        if self.running or self.voice_busy:
+            return
+        if self.settings_window is not None:
+            self.settings_window.lift()
+            return
+        from .setup_dialog import show_setup
+
+        show_setup(self)
+
+    def start_demo(self) -> None:
+        if self.running or self.voice_busy or self.settings_window is not None:
+            return
+        self.stop_event = threading.Event()
+        self.demo_active = True
+        self.current_image = None
+        self.current_step = 0
+        self.last_report = None
+        self._clear_log()
+        self._set_running(True)
+        self._set_status("Offline demo", "running")
+        self._set_proposal("demo", "Saving a sample note", "Simulated desktop only. Your goal and screen stay private.", "{}")
+        self._log("Running a fixed example on a simulated desktop. No network or real input.")
+        self.worker = threading.Thread(target=self._demo_worker, daemon=True)
+        self.worker.start()
+
+    def _demo_worker(self) -> None:
+        def preview(obs):
+            self.queue.put(("frame", obs.image.copy()))
+            self.stop_event.wait(0.55)
+
+        try:
+            result = run_demo(
+                out_dir=self.out_dir,
+                on_event=lambda event: self.queue.put(("event", event)),
+                on_observation=preview,
+                stop_requested=self.stop_event.is_set,
+            )
+            self.queue.put(("finished", result, False))
+        except Exception as exc:
+            self.queue.put(("failed", str(exc)))
+
     def start_run(self, live: bool) -> None:
-        if self.running:
+        if self.running or self.voice_busy or self.settings_window is not None:
             return
         goal = self.goal_var.get().strip()
         if not goal:
@@ -528,10 +591,11 @@ class LowgearApp:
             self._log("Enter a goal first, or use Speak goal.")
             return
         try:
-            provider = OpenAICompatibleProvider.from_env()
+            provider = self.planner or OpenAICompatibleProvider.from_env()
         except LowgearError as exc:
             self._set_status("Needs model configuration", "error")
             self._log(str(exc))
+            self.model_setup()
             return
 
         self.stop_event = threading.Event()
@@ -587,7 +651,7 @@ class LowgearApp:
                 confirm_mode=confirm_mode,
                 run_mode=run_mode,
                 max_steps=15,
-                out_dir="runs",
+                out_dir=self.out_dir,
                 confirm=self._confirm if live and run_mode != "guide" else None,
                 on_event=lambda event: self.queue.put(("event", event)),
                 on_observation=lambda obs: self.queue.put(("frame", obs.image.copy(), obs.image_size)),
@@ -600,7 +664,7 @@ class LowgearApp:
     # ---------- live voice ----------
 
     def start_live_voice(self) -> None:
-        if self.running:
+        if self.running or self.voice_busy or self.settings_window is not None:
             return
         engine = self.engine_var.get()
         run_mode = self.run_mode_var.get()
@@ -647,7 +711,7 @@ class LowgearApp:
                 from .tts import Speaker
                 from .voice import transcribe_wav
 
-                provider = OpenAICompatibleProvider.from_env()
+                provider = self.planner or OpenAICompatibleProvider.from_env()
                 session = FallbackVoiceSession(
                     backend=self._backend_for_mode(run_mode),
                     provider=provider,
@@ -661,7 +725,7 @@ class LowgearApp:
                     recorder=lambda: record_utterance(),
                     transcriber=lambda wav: transcribe_wav(wav),
                     speaker=Speaker(),
-                    out_dir="runs",
+                    out_dir=self.out_dir,
                 )
                 status = session.run()
             self.queue.put(("live_finished", f"Live voice session ended: {status}"))
@@ -797,7 +861,7 @@ class LowgearApp:
             self._on_close()
 
     def _ptt_start(self) -> None:
-        if self.running or self.voice_busy:
+        if self.running or self.voice_busy or self.settings_window is not None:
             return
         self.voice_busy = True
         self._ptt_event = threading.Event()
@@ -928,9 +992,15 @@ class LowgearApp:
 
     def _handle_finished(self, result, live: bool) -> None:
         self.confirm_holder = None
+        demo, self.demo_active = self.demo_active, False
         self._set_running(False)
         status = result.status
-        if status == "finished":
+        if status == "finished" and demo:
+            self._set_status("Demo complete", "ok")
+            self.title_var.set("Sample note saved")
+            self.why_var.set("Open last report to see all four steps. Use Model setup when you want to try your own goal.")
+            self.policy_var.set("Simulated desktop only. No network or real input.")
+        elif status == "finished":
             self._set_status("Goal finished", "ok")
             self.title_var.set("Goal finished")
         elif status == "planned":
@@ -953,6 +1023,7 @@ class LowgearApp:
             self._log(f"Report: {result.report_path}")
 
     def _handle_failed(self, message: str) -> None:
+        self.demo_active = False
         self._set_running(False)
         self._set_status("Error", "error")
         self._log("Run could not start: " + message)

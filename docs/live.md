@@ -8,7 +8,7 @@ engines behind the same mode/policy/backend core.
 Continuous audio input/output plus screen frames over the OpenAI Realtime WebSocket protocol.
 
 ```bash
-pip install "lowgear[realtime]"
+python -m pip install "lowgear[realtime] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
 export LOWGEAR_API_KEY="sk-..."                 # or OPENAI_API_KEY
 export LOWGEAR_REALTIME_MODEL="gpt-realtime"    # default
 lowgear live --engine realtime --mode drive --confirm risky
