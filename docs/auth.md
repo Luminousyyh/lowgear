@@ -22,7 +22,7 @@ omitted. `lowgear models` prints providers, default models, credential status, a
 
 - **Environment variables (preferred):** `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`,
   `LOWGEAR_API_KEY`. Keys are read at call time and scrubbed from provider, STT, and TTS errors.
-- **OS credential store:** `python -m pip install "lowgear[auth] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"`, then `lowgear auth set-key deepseek`
+- **OS credential store:** `python -m pip install "lowgear[auth] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.6.0.zip"`, then `lowgear auth set-key deepseek`
   (hidden prompt). `lowgear auth status` shows only source (`env:NAME` / `keyring` / `none`);
   `lowgear auth clear deepseek` removes it.
 - **Never in config.toml, traces, reports, or repository files.** Optional non-secret config lives at

@@ -96,13 +96,14 @@ def _value_of(control: Any, role: str, password: bool) -> str:
     return " ".join(value.split())[:MAX_VALUE_CHARS]
 
 
-def walk_tree(root: Any, *, max_depth: int = MAX_DEPTH, max_nodes: int = MAX_NODES) -> list[UiNode]:
+def walk_tree(root: Any, *, max_depth: int = MAX_DEPTH, max_nodes: int = MAX_NODES,
+              include=None) -> list[UiNode]:
     """Depth-first walk of a duck-typed UIA tree. Assigns e1.. IDs to actionable roles."""
     nodes: list[UiNode] = []
     counter = [0]
 
     def visit(control: Any, depth: int) -> None:
-        if control is None or len(nodes) >= max_nodes:
+        if control is None or len(nodes) >= max_nodes or (include and not include(control)):
             return
         role = _role_of(control)
         if not role:
@@ -111,6 +112,8 @@ def walk_tree(root: Any, *, max_depth: int = MAX_DEPTH, max_nodes: int = MAX_NOD
         if role not in ACTIONABLE_ROLES and role not in CONTEXT_ROLES:
             return
         password = bool(_safe(lambda: getattr(control, "IsPassword", False), False))
+        if password:
+            name = "Password"
         enabled = bool(_safe(lambda: getattr(control, "IsEnabled", True), True))
         value = _value_of(control, role, password)
         node = UiNode(
@@ -258,6 +261,18 @@ class AccessibilityBackend(Backend):
                 "Wait for a fresh screenshot and use an ID from its tree."
             )
         return entry
+
+    def target_for(self, action):
+        entry = self._elements.get(action.args.get("element_id"))
+        if entry and entry[1].rect:
+            x, y, width, height = entry[1].rect
+            return x + width // 2, y + height // 2
+        return None
+
+    def target_label(self, action):
+        eid = action.args.get("element_id")
+        entry = self._elements.get(eid)
+        return f"{eid}  ·  {entry[1].role}  {entry[1].name[:34]}" if entry else ""
 
     def execute(self, action: Action, geometry: Geometry) -> str:
         kind = action.kind

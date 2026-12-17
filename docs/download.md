@@ -1,5 +1,7 @@
 # Download and run Lowgear
 
+[Windows private sharing, local models and voice setup](private-voice.md)
+
 ## Windows 10 / 11 on x64
 
 1. Get **Lowgear-Windows-x64.zip** from [Releases](https://github.com/Luminousyyh/lowgear/releases/latest). GitHub's automatic “Source code” archives contain Python source only.
@@ -39,7 +41,7 @@ If the hashes differ, discard the download. An unsigned application may trigger 
 Download the release wheel and run these commands from its folder using Python 3.11–3.13 in a virtual environment. The package installer needs network access to fetch dependencies. The installed demo runs offline.
 
 ```sh
-python -m pip install ./lowgear-0.5.0-py3-none-any.whl
+python -m pip install ./lowgear-0.6.0-py3-none-any.whl
 python -m lowgear demo
 python -m lowgear app
 ```

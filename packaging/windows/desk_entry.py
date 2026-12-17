@@ -14,6 +14,8 @@ def self_test() -> None:
     import tkinter as tk
 
     import keyring.backends.Windows
+    import vosk
+    import llama_cpp
     import numpy
     import pyautogui
     import pynput.keyboard
@@ -49,9 +51,21 @@ def self_test() -> None:
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
-    if sys.argv[1:] == ["--self-test"]:
+    if sys.argv[1:] in (["--self-test"], ["--self-test-local"]):
         try:
             self_test()
+            if sys.argv[1:] == ["--self-test-local"]:
+                from lowgear.live.local import transcribe
+                from lowgear.providers.controls import LocalGGUF, ControlPlanner
+                from types import SimpleNamespace
+                text = transcribe(Path("request.wav").read_bytes(), "en")
+                planner = ControlPlanner(LocalGGUF("planner.gguf"))
+                obs = SimpleNamespace(step=1, view="Window 1\ne1 Edit 'Code' value='619345'\nWindow 2\ne2 Edit 'Destination'",
+                                      goal=text, values=(("e1","619345"),), history=())
+                action = planner.plan(obs)
+                if action.kind != "set_value" or action.args != {"element_id":"e2","text":"619345"}:
+                    raise RuntimeError("Local voice or model returned an unexpected answer.")
+                Path("local-check.txt").write_text(text+"\n"+action.brief(),encoding="utf-8")
         except Exception:
             import traceback
 

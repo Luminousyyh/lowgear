@@ -24,6 +24,7 @@ class Observation:
     cursor: tuple[int, int] | None
     history: tuple[str, ...]
     view: str = ""
+    values: tuple[tuple[str, str], ...] = ()
 
     @property
     def image_size(self) -> tuple[int, int]:
@@ -88,4 +89,5 @@ def build_observation(
         cursor=capture.cursor,
         history=tuple(history[-4:]),
         view=getattr(capture, "view", "") or "",
+        values=getattr(capture, "values", ()),
     )

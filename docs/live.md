@@ -1,5 +1,7 @@
 # Live voice and realtime sessions
 
+[Windows private sharing, local models and voice setup](private-voice.md)
+
 `lowgear live` keeps a conversation open instead of running one goal per command. There are two
 engines behind the same mode/policy/backend core.
 
@@ -8,7 +10,7 @@ engines behind the same mode/policy/backend core.
 Continuous audio input/output plus screen frames over the OpenAI Realtime WebSocket protocol. The desktop [task panel](panel.md) also accepts typed updates and can mute outgoing microphone chunks. Only LOWGEAR_REALTIME_API_KEY is sent to a custom Realtime host.
 
 ```bash
-python -m pip install "lowgear[realtime] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
+python -m pip install "lowgear[realtime] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.6.0.zip"
 export LOWGEAR_API_KEY="sk-..."                 # or OPENAI_API_KEY
 export LOWGEAR_REALTIME_MODEL="gpt-realtime"    # default
 lowgear live --engine realtime --mode drive --confirm risky

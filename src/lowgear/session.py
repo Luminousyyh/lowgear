@@ -14,6 +14,7 @@ class SessionControls:
         self.delay = self.DELAYS[pace]
         self.muted = threading.Event()
         self.paused = threading.Event()
+        self.speaking = threading.Event()
         self._lock = threading.Lock()
         self._revision = 0
         self._notes: list[str] = []
@@ -34,7 +35,14 @@ class SessionControls:
 
     def pause(self):
         self.paused.set()
+        self.speaking.clear()
         self.interrupt()
+
+    def new_turn(self):
+        with self._lock:
+            self._notes.clear()
+            self._pending.clear()
+            self._revision += 1
 
     def resume(self):
         self.paused.clear()
@@ -53,7 +61,7 @@ class SessionControls:
             return self._revision, "\n".join(lines)
 
     def current(self, revision):
-        return revision == self.revision and not self.paused.is_set()
+        return revision == self.revision and not self.paused.is_set() and not self.speaking.is_set()
 
     def wait(self, revision, stopped):
         deadline = time.monotonic() + self.delay

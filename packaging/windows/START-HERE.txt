@@ -4,7 +4,10 @@ Lowgear   /   Windows 10 and 11   /   x64
    Keep both programs and the _internal folder together.
 2. Open Lowgear.exe. Click Offline demo, then Report.
    The demo uses a simulated desktop. It needs no key, model or internet.
-3. For your own goal, open Model. Enter a vision model ID and the
+3. For a private task, choose Model > Use local Qwen2.5 (1.12 GB).
+   In Options choose local speech and install a language pack (~42 MB).
+   Click Entire display to select one window or a pair. Use Agent cursor.
+   For a hosted vision model, open Model. Enter a vision model ID and the
    server's base URL. Enter a key if required. Test sample sends a generated
    image to that server and may incur API charges. Choose Use for session.
 4. Close private windows before Preview. It shares your real screen with
@@ -27,7 +30,11 @@ Troubleshooting and checksums: https://github.com/Luminousyyh/lowgear/releases
 请先完整解压，保留 _internal 目录。双击 Lowgear.exe，点击离线体验
 即可离线体验。演示结束后点击报告 查看逐步报告。
 
-使用自己的任务时，点击模型 填写支持图片输入的模型和服务地址。
+本机推理请打开“模型”，选择使用本机 Qwen2.5（约 1.12 GB）。
+偏好内可安装中英文语音包。点击“整个主屏”选择一个或两个窗口，
+通过“独立光标”操作可访问控件。移动鼠标可以接管，双击 Esc 停止。
+
+使用云端视觉模型时，点击模型 填写支持图片输入的模型和服务地址。
 测试示例只发送内置示例图，服务商可能收费。本次使用仅在本次
 运行中生效。预览会把当前屏幕发给模型，请提前关闭隐私窗口。
 操作模式可控制电脑，需要逐步确认。按停止 或连按两次 Esc 停止。

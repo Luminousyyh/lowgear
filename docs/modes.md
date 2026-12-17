@@ -1,5 +1,7 @@
 # Execution modes
 
+[Windows private sharing, local models and voice setup](private-voice.md)
+
 Lowgear has one loop and four ways to carry a step out. `--live` remains an alias for `--mode drive`.
 
 | Mode | Flag | Sees | Can change your desktop? | Pointer |
@@ -29,7 +31,7 @@ actions instead of coordinates:
   refused.
 - If a control lacks the required pattern, Lowgear returns an explicit error and suggests drive
   mode. It never falls back to mouse clicks or keystrokes.
-- Windows-first. Install the optional extra: `python -m pip install "lowgear[background] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"`.
+- Windows-first. Install the optional extra: `python -m pip install "lowgear[background] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.6.0.zip"`.
 - UIA trees vary by toolkit. Classic Win32/WinUI/WPF apps expose the most; Tkinter apps expose
   little beyond a window and blank panes.
 

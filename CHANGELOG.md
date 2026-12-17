@@ -4,6 +4,14 @@ All notable changes to Lowgear are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-17
+
+- Select a private window or an explicit pair. Use Windows UI Automation and an independent, click-through target pointer.
+- In Agent cursor and Drive tasks the Windows panel pauses on physical input outside Lowgear. Resume with a fresh observation.
+- Choose local Vosk speech in English or Chinese, interim transcription and system speech replies. The optional GGUF planner uses selected controls without taking screenshots.
+- Verify field writes by reading back the destination. Includes a reproducible cross-application voice test using WinForms and WPF.
+- The Windows ZIP includes inference engines. Model files are separate, user-initiated downloads with integrity checks.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added
@@ -133,6 +141,7 @@ First public pre-release. Windows-first CLI, no PyPI package.
 - Primary display only; no multi-monitor, voice, streaming, tray app, or background mode.
 - No password-field detection, sandboxing, replay engine, or native Anthropic/Gemini adapters.
 
+[0.6.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.3.0

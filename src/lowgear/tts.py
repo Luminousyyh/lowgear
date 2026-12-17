@@ -31,7 +31,7 @@ def _system_command() -> list[str] | None:
             "-Command",
             "Add-Type -AssemblyName System.Speech; "
             "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-            "$s.Speak([Console]::In.ReadToEnd())",
+            "[Console]::InputEncoding=[Text.Encoding]::UTF8; $s.Speak([Console]::In.ReadToEnd())",
         ]
     if sys.platform == "darwin":
         return ["say", "--"]
@@ -49,7 +49,8 @@ def _system_speak(text: str, proc_box: list) -> None:
     if sys.platform == "darwin":
         process = subprocess.Popen(command + [text])
     else:
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         proc_box[:] = [process]
         try:
             process.communicate(text, timeout=60)

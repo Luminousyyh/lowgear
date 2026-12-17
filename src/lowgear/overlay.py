@@ -72,7 +72,7 @@ class TkGuideOverlay:
             root.tk.call("tk", "scaling", 1.0)
         except Exception:
             pass
-        screen_w, screen_h = geometry.screen_size
+        screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
         result = {"value": "next"}
         overlay = tk.Toplevel(root)
         overlay.overrideredirect(True)

@@ -124,7 +124,7 @@ def run_task(
                 if controls:
                     import time
 
-                    while controls.paused.is_set() and not should_stop():
+                    while (controls.paused.is_set() or controls.speaking.is_set()) and not should_stop():
                         time.sleep(.05)
                     revision, task = controls.snapshot(goal)
                     controls.proposal = revision
@@ -199,6 +199,10 @@ def run_task(
                 if superseded():
                     continue
                 policy_result = policy.check(action)
+                if policy_result.decision is not Decision.DENY and hasattr(backend, "target_for"):
+                    point = backend.target_for(action)
+                    if point:
+                        emit({"type":"target", "point":point, "label":backend.target_label(action)})
                 emit(
                     trace.log(
                         "action",

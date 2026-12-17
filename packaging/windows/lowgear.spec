@@ -9,9 +9,10 @@ icon = Path(workpath) / "lowgear.ico"
 tray_icon_image(256).save(icon)
 analysis = Analysis(
     [str(here / "desk_entry.py"), str(here / "cli_entry.py")],
-    binaries=[b for b in collect_dynamic_libs("uiautomation") if "X64" in b[0]],
+    binaries=[b for b in collect_dynamic_libs("uiautomation") if "X64" in b[0]] + collect_dynamic_libs("vosk") + collect_dynamic_libs("llama_cpp"),
     datas=copy_metadata("keyring"),
     hiddenimports=[
+        "_cffi_backend", "llama_cpp", "vosk", "jinja2.ext",
         "pynput.keyboard._win32", "pynput.mouse._win32", "pynput._util.win32",
         "pystray._win32", "pyautogui._pyautogui_win", "comtypes.stream",
         "comtypes.client._generate", "comtypes.gen", "keyring.backends.Windows",

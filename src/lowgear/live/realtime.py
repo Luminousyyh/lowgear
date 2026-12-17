@@ -282,7 +282,7 @@ class OpenAIRealtimeSession:
                 return
             try:
                 with self._frames:
-                    if not self._busy.is_set():
+                    if not self._busy.is_set() and not (self.controls and self.controls.paused.is_set()):
                         self._refresh_frame()
             except Exception as exc:
                 self.emit("error", message=str(exc))
@@ -296,9 +296,9 @@ class OpenAIRealtimeSession:
             if self._mic is None:
                 time.sleep(0.05)
                 continue
-            muted = self.controls and self.controls.muted.is_set()
+            muted = self.controls and (self.controls.muted.is_set() or self.controls.paused.is_set())
             chunk = self._mic.read()
-            if muted or (self.controls and self.controls.muted.is_set()):
+            if muted or (self.controls and (self.controls.muted.is_set() or self.controls.paused.is_set())):
                 time.sleep(.005)
                 continue
             if chunk is None:
@@ -377,11 +377,16 @@ class OpenAIRealtimeSession:
         self._step += 1
         self.emit("action", action=action.to_dict(), step=self._step)
         result = self.policy.check(action)
+        if result.decision is not Decision.DENY and hasattr(self.backend,"target_for"):
+            point = self.backend.target_for(action)
+            if point:
+                self.emit("target",point=point,label=self.backend.target_label(action))
         self.emit("policy", decision=result.decision.value, reason=result.reason)
         approved = result.decision is Decision.ALLOW
         if result.decision is Decision.CONFIRM:
             approved = bool(self._confirm(action, result.reason)) if self._confirm else False
             if not approved:
+                self.emit("result",ok=False,output="No input sent.")
                 self._finish_call(call_id, "Declined by the user; no input was sent.")
                 return
         elif result.decision is Decision.DENY:
@@ -491,14 +496,26 @@ class OpenAIRealtimeSession:
                 self._mic = None  # callers supply a mic; CLI creates MicStream and passes it
             if self._mic is not None:
                 self._threads.append(threading.Thread(target=self._mic_loop, daemon=True))
-            if self._frame_thread_enabled:
+            # UI Automation handles must stay on the thread that created them.
+            same_thread = self._frame_thread_enabled and hasattr(self.backend,"target_for")
+            next_frame = time.monotonic() + self.settings.frame_interval
+            if self._frame_thread_enabled and not same_thread:
                 self._threads.append(threading.Thread(target=self._frame_loop, daemon=True))
             if self.controls:
                 self._threads.append(threading.Thread(target=self._listen, daemon=True))
             for thread in self._threads:
                 thread.start()
             while not self._stop.is_set() and not self._stop_requested() and time.monotonic() < deadline:
+                if (same_thread and not self._response_active and time.monotonic() >= next_frame
+                    and not (self.controls and self.controls.paused.is_set())):
+                    self._refresh_frame()
+                    next_frame = time.monotonic()+max(.1,self.settings.frame_interval)
                 if self.controls:
+                    if self.controls.paused.is_set():
+                        if not self._discard:
+                            self._interrupt()
+                        self._stop.wait(.08)
+                        continue
                     self._apply_notes()
                     try:
                         event = self._inbox.get(timeout=.08)
@@ -506,6 +523,8 @@ class OpenAIRealtimeSession:
                         continue
                     if isinstance(event, Exception):
                         raise RealtimeError(str(event)) from event
+                    if event.get("_seen") != self.controls.revision and event.get("type") != "error":
+                        continue
                     self._handle_event(event)
                     continue
                 raw = self._transport.recv()

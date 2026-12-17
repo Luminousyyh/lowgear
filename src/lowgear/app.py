@@ -104,6 +104,14 @@ class LowgearApp:
         self.task = ""
         self.panel = None
         self.controls = SessionControls()
+        from .handoff import Pointer
+        self.pointer = Pointer(self)
+        self.handoff = None
+        self.selection = ()
+        self.current_scope = ()
+        self.speech_lang = tk.StringVar(root, "cloud")
+        self.local_voice = None
+        self.guard_motion = tk.BooleanVar(root, True)
         self.pace = tk.StringVar(root, "balanced")
         self.instructions = tk.StringVar(root)
         self.voice_key = tk.StringVar(root)
@@ -487,6 +495,23 @@ class LowgearApp:
 
     def _set_running(self, running: bool) -> None:
         self.running = running
+        if not running:
+            if self.handoff:
+                self.handoff.close()
+                self.handoff = None
+            self.pointer.hide()
+            self.local_voice = None
+        elif (self.integrations and sys.platform == "win32" and self.task in {"plan","realtime","local"}
+              and self.run_mode_var.get() in {"drive","background"}):
+            from .handoff import Handoff
+            from .target import WindowsFocus
+            self.handoff = Handoff(self.controls,self.queue,WindowsFocus(),lambda: self.confirm_holder is not None,
+                                   motion=self.guard_motion.get())
+            try:
+                self.handoff.start()
+            except Exception as exc:
+                self.stop_event.set()
+                self.queue.put(("failed",f"Input takeover unavailable: {exc}"))
         if self.panel is not None and running:
             self.panel.reset()
         if not running:
@@ -567,6 +592,9 @@ class LowgearApp:
 
     def _prepare(self, task):
         self.task = task
+        self.current_scope = tuple(self.selection)
+        self._text_only = bool(getattr(self.planner,"text_only",False))
+        self._lang = self.speech_lang.get()
         self.controls = SessionControls(self.instructions.get(), self.pace.get())
         self._speech = self.speech_options()
 
@@ -575,6 +603,7 @@ class LowgearApp:
         return {"api_key": key, "base_url": "https://api.openai.com/v1"} if key else {}
 
     def invalidate(self):
+        self.pointer.hide()
         holder, self.confirm_holder = self.confirm_holder, None
         if holder is not None:
             holder["approved"] = False
@@ -583,7 +612,11 @@ class LowgearApp:
         self.decline_button.configure(state="disabled")
 
     def correct(self, text):
-        if not self.running or self.task not in {"plan", "realtime"} or not text.strip():
+        if not self.running or self.task not in {"plan", "realtime","local"} or not text.strip():
+            return
+        if self.task == "local" and self.local_voice and not self.local_voice.active.is_set():
+            self.controls.resume()
+            self.local_voice.inbox.put(text.strip())
             return
         self.controls.interrupt(text)
         self.invalidate()
@@ -662,7 +695,7 @@ class LowgearApp:
         self._set_proposal(
             "running",
             "Looking at the screen…" if live else "Planning the first step…",
-            "A screenshot is being captured and sent to the model.",
+            "Reading selected controls…" if self._text_only else "Capturing the shared view…",
             "{}",
             "",
         )
@@ -671,18 +704,42 @@ class LowgearApp:
         run_mode = self.run_mode_var.get() if live else "dry-run"
         confirm_mode = "none" if run_mode == "guide" else self.mode_var.get()
         self._set_running(True)
+        if self.stop_event.is_set():
+            return
         self._set_status("Running" if live else "Dry run", "running")
         self._log(("Live run" if live else "Dry run") + f" · mode={run_mode} · confirm={confirm_mode} · model={provider.model}")
         if live:
             self._log("Double-tap Esc anywhere, or press STOP, to stop before the next action.")
         self.worker = threading.Thread(
-            target=self._worker,
-            args=(goal, live, run_mode, confirm_mode, provider),
+            target=self._with_automation,
+            args=(self._worker,run_mode,goal,live,run_mode,confirm_mode,provider),
             daemon=True,
         )
         self.worker.start()
 
+    def _with_automation(self, work, mode, *args):
+        if sys.platform == "win32" and self.integrations and (mode == "background" or self.current_scope):
+            try:
+                from uiautomation import UIAutomationInitializerInThread
+                with UIAutomationInitializerInThread():
+                    work(*args)
+            except Exception as exc:
+                self.queue.put(("failed",f"Windows UI Automation unavailable: {exc}"))
+        else:
+            work(*args)
+
     def _backend_for_mode(self, run_mode: str):
+        if self._text_only and (not self.current_scope or self.task == "realtime"):
+            raise LowgearError("Controls only needs selected windows and a text or local voice task.")
+        if self.current_scope:
+            from .backends.workspace import Workspace
+            from .backends.guide import GuideBackend
+            from .overlay import TkGuideOverlay
+
+            guide = None
+            if run_mode == "guide":
+                guide = GuideBackend(overlay=TkGuideOverlay(self.stop_event.is_set), on_stop=self.stop_event.set)
+            return Workspace(self.current_scope, run_mode, guide=guide, text_only=self._text_only)
         if run_mode == "background":
             from .backends.accessibility import AccessibilityBackend
 
@@ -730,6 +787,8 @@ class LowgearApp:
         if self.running or self.pending_start or self.voice_busy or self.settings_window is not None:
             return
         engine = self.engine_var.get()
+        if self.speech_lang.get() in {"en","zh"}:
+            engine = "local"
         self._prepare(engine)
         run_mode = self.run_mode_var.get()
         confirm_mode = "none" if run_mode == "guide" else self.mode_var.get()
@@ -740,15 +799,36 @@ class LowgearApp:
         self._clear_log()
         self._set_proposal("live", "Live voice session", "Speak naturally. Say what you want done, or ask a question.", "{}", "")
         self._set_running(True)
+        if self.stop_event.is_set():
+            return
         self._set_status("Live voice", "running")
         self._log(f"Live voice · engine={engine} · mode={run_mode} · confirm={confirm_mode}")
         self._log("Press STOP or double-tap Esc to end the session.")
-        self.worker = threading.Thread(target=self._live_voice_worker, args=(engine, run_mode, confirm_mode), daemon=True)
+        self.worker = threading.Thread(target=self._with_automation, args=(self._live_voice_worker, run_mode, engine, run_mode, confirm_mode), daemon=True)
         self.worker.start()
 
     def _live_voice_worker(self, engine: str, run_mode: str, confirm_mode: str) -> None:
         try:
-            if engine == "realtime":
+            if engine == "local":
+                from .live.audio import MicStream
+                from .live.local import LocalVoiceSession, recognizer
+                from .tts import Speaker
+                provider = self.planner or OpenAICompatibleProvider.from_env()
+                backend = self._backend_for_mode(run_mode)
+                decoder = recognizer(self._lang)
+                if self.stop_event.is_set():
+                    self.queue.put(("live_finished", "Stopped"))
+                    return
+                with MicStream(samplerate=16000,blocksize=640).open() as mic, Speaker() as speaker:
+                    self.local_voice = LocalVoiceSession(
+                        backend=backend,provider=provider,mode=run_mode,controls=self.controls,
+                        mic=mic,speaker=speaker,lang=self._lang,decoder=decoder,
+                        confirm=self._confirm,stop_requested=self.stop_event.is_set,
+                        on_event=lambda event:self.queue.put(("event",event)),
+                        on_observation=lambda obs:self.queue.put(("frame",obs.image.copy())),
+                        out_dir=self.out_dir)
+                    status = self.local_voice.run()
+            elif engine == "realtime":
                 from .live.audio import MicStream, PCMPlayer
                 from .live.realtime import OpenAIRealtimeSession, RealtimeSettings
                 from .policy import Policy
@@ -842,6 +922,7 @@ class LowgearApp:
         self._log("Declined the step.")
 
     def emergency_stop(self) -> None:
+        self.pointer.hide()
         if self.pending_start and self.panel is not None:
             self.panel.cancel()
             return
@@ -880,12 +961,18 @@ class LowgearApp:
         self.speak_button.configure(state="disabled")
         self._set_status("Listening…", "running")
         self._log("Recording 5 seconds from the microphone. Speak your goal now.")
+        self._lang = self.speech_lang.get()
         self._speech = self.speech_options()
         threading.Thread(target=self._voice_worker, daemon=True).start()
 
     def _voice_worker(self) -> None:
         try:
-            text = capture_voice_goal(5.0, **self._speech)
+            if self._lang in {"en","zh"}:
+                from .voice import record_wav
+                from .live.local import transcribe
+                text = transcribe(record_wav(),self._lang)
+            else:
+                text = capture_voice_goal(5.0, **self._speech)
             self.queue.put(("voice_ok", text))
         except Exception as exc:
             self.queue.put(("voice_failed", str(exc)))
@@ -947,7 +1034,8 @@ class LowgearApp:
         if self.running or self.pending_start or self.voice_busy or self.settings_window is not None:
             return
         self._speech = self.speech_options()
-        if not self._speech and not os.getenv("LOWGEAR_API_KEY") and not os.getenv("LOWGEAR_BASE_URL"):
+        self._lang = self.speech_lang.get()
+        if self._lang == "cloud" and not self._speech and not os.getenv("LOWGEAR_API_KEY") and not os.getenv("LOWGEAR_BASE_URL"):
             if self.panel is not None:
                 self.open_panel()
                 if not self.panel.options:
@@ -977,7 +1065,11 @@ class LowgearApp:
             from .voice import record_until_release, transcribe_wav
 
             wav = record_until_release(event)
-            text = transcribe_wav(wav, **self._speech)
+            if self._lang in {"en","zh"}:
+                from .live.local import transcribe
+                text = transcribe(wav, self._lang)
+            else:
+                text = transcribe_wav(wav, **self._speech)
             self.queue.put(("voice_ok", text))
         except Exception as exc:
             self.queue.put(("voice_failed", str(exc)))
@@ -1006,6 +1098,14 @@ class LowgearApp:
                 self.panel.event(item[1])
         elif tag == "panel":
             self.open_panel()
+        elif tag == "takeover" and self.running and item[1] is self.controls and self.controls.paused.is_set():
+            self.invalidate()
+            self._set_status("Your turn", "awaiting")
+            if self.panel is not None:
+                self.panel.message = self.panel.t("You have control. Resume when ready.", "你已接管，准备好后可继续。")
+                self.panel.show(focus=False)
+        elif tag == "speech_pack" and self.panel is not None:
+            self.panel.pack_done(*item[1:])
         elif tag == "frame":
             self._show_frame(item[1])
         elif tag == "asking":
@@ -1047,10 +1147,16 @@ class LowgearApp:
     def _handle_event(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
         step = event.get("step")
+        if kind == "target" and self.running and not self.controls.paused.is_set() and not self.stop_event.is_set():
+            self.pointer.show(event["point"])
+        if kind in {"result","superseded","error","speech_started","run_end"}:
+            self.pointer.hide()
         if kind == "observation":
             self.current_step = int(step or 0)
             self._log(f"Step {step}: observed {event.get('image_width')}×{event.get('image_height')} screenshot")
         elif kind == "action":
+            if self.controls.paused.is_set():
+                return
             action = event.get("action") or {}
             policy = event.get("policy") or {}
             self.step_var.set(f"step {step}")

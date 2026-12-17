@@ -1,8 +1,10 @@
 # Lowgear for your desktop
 
-[Windows ZIP](https://github.com/Luminousyyh/lowgear/releases/download/v0.5.0/Lowgear-Windows-x64.zip) · [Install and verify](download.md) · [中文](../README.zh-CN.md)
+[Windows ZIP](https://github.com/Luminousyyh/lowgear/releases/download/v0.6.0/Lowgear-Windows-x64.zip) · [Install and verify](download.md) · [中文](../README.zh-CN.md)
 
 ![The portable task panel in Windows, captured with global shortcuts disabled](../site/pocket.png)
+
+[Choose private windows, use the agent cursor and install local speech](private-voice.md)
 
 ## Your first minute
 
@@ -10,7 +12,7 @@
 2. Try **Offline demo**. It writes a note on a simulated desktop. **Report** opens the four steps locally. This demo has a fixed task.
 3. Open **Model**. Connect a vision model with a compatible Chat Completions endpoint. Local presets require a running server and a loaded model. **Test sample** sends a generated image, possibly twice if the reply is malformed. Choose **Use for session**.
 4. Close private windows. Select **Preview** and type “Where do I export this document?” Press Enter. Switch to your app during the three-second countdown. **Stop** cancels before the first screenshot if you press it during the countdown.
-5. Try **Guide** for marks you follow yourself. **Drive** sends input after approval. **Background** uses accessible Windows controls. These modes all share the primary screen, including unrelated windows. Background also sends a description of accessible controls.
+5. Try **Guide** for marks you follow yourself. **Drive** sends input after approval. **Agent cursor** uses accessible Windows controls. Entire display includes unrelated windows. Choose one or two windows for a private task.
 
 ## While working
 
@@ -18,9 +20,11 @@
 - **Pause** invalidates the pending step. **Resume** takes a new observation. An approved action that has already started cannot be undone. Use **Stop** or double Esc to stop further actions. A request already sent may still complete.
 - A pointer proposal shows a crop around its target when a frame is available. Read the proposed text before approving keyboard input. Move the panel if it covers the target. Windows Drive blocks clicks landing on Lowgear and withholds keyboard input if the target window has changed. Always check for changed content inside the same window.
 - **Options** sets session preferences and action pacing. Slow, Balanced and Fast add approximately 1.5, 0.55 and 0.05 seconds before dispatch. These delays do not change model speed.
-- The small window requests confirmation for every Drive and Background step. **Control desk** opens detailed settings and logs. **Mini** returns to the small window. The tray can reopen either view or quit the process.
+- The small window requests confirmation for every Drive and Agent cursor step. **Control desk** opens detailed settings and logs. **Mini** returns to the small window. The tray can reopen either view or quit the process.
 
-## Speech
+## Cloud speech
+
+For Vosk and on-device planning see [local voice](private-voice.md).
 
 **Hold to talk** transcribes a short request. Release, check the text and press Enter. The recording ends after at most 60 seconds. **Live voice** opens an ongoing conversation with audio and screen sharing for up to ten minutes. Starting from Preview selects Guide for live voice. Check the mode in the consent prompt. Type corrections during the conversation or mute the mic. Muting drops new audio chunks locally. The audio device remains open and screen sharing continues. Stop to end both.
 
@@ -39,4 +43,4 @@ Set `LOWGEAR_PANEL_HOTKEY` and `LOWGEAR_PTT_HOTKEY` before launching to choose o
 
 The portable app targets Windows x64. The Python package has an offline demo for other systems. Windows UI Automation and click-through Guide overlays are platform specific. The release checks exercise the packaged panel, a synthetic desktop, injected approval decisions, and a loopback WebSocket. They do not certify every provider, microphone, application or hardware configuration.
 
-The workflow takes inspiration from [Freefall](https://freefall.sh/) and [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac). Lowgear has its own UI and action loop. It has no access to Skydive's native ChatGPT session, usage meter, internal model or service-specific safeguards. It uses the system pointer in Drive. Automatic handoff on arbitrary physical input, single-app private sharing and a separate agent cursor are outside this release.
+The workflow takes inspiration from [Freefall](https://freefall.sh/) and [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac). Lowgear has its own UI and action loop. It has no access to Skydive's native ChatGPT session, usage meter, internal model or service-specific safeguards. It uses the system pointer in Drive. Selected windows and the independent target pointer are available in the Windows panel. See [input takeover](private-voice.md#taking-control).

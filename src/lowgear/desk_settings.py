@@ -49,4 +49,7 @@ def session_provider(model: str, base_url: str, key: str) -> OpenAICompatiblePro
 def test_planner(provider: OpenAICompatibleProvider) -> None:
     """Exercise image input and action parsing with a generated desktop only."""
     sample = build_observation(SimulatedBackend(), DEMO_GOAL, 1, 1, [])
+    if getattr(provider, "text_only", False):
+        from dataclasses import replace
+        sample = replace(sample,view="Window 1\ne1 Edit 'Note'",goal="Write hello in the note.")
     provider.plan(sample)  # Never execute the proposed action.

@@ -85,7 +85,7 @@ class MicStream:
                 pass
 
     def __enter__(self) -> "MicStream":
-        return self.open()
+        return self if self._stream is not None else self.open()
 
     def __exit__(self, *exc) -> None:
         self.close()

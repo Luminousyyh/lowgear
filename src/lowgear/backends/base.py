@@ -18,6 +18,7 @@ class Capture:
     screen_size: tuple[int, int]
     cursor: tuple[int, int] | None = None
     view: str = ""  # optional accessibility-tree text for background mode
+    values: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class Geometry:
 
     screen_size: tuple[int, int]
     image_size: tuple[int, int]
+    offset: tuple[int, int] = (0, 0)
 
     def to_screen(self, x: int, y: int) -> tuple[int, int]:
         screen_w, screen_h = self.screen_size
@@ -34,7 +36,7 @@ class Geometry:
             raise ValueError("image_size must be positive")
         sx = min(screen_w - 1, max(0, round(x * screen_w / image_w)))
         sy = min(screen_h - 1, max(0, round(y * screen_h / image_h)))
-        return sx, sy
+        return sx + self.offset[0], sy + self.offset[1]
 
 
 class Backend(ABC):
