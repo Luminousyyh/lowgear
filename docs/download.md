@@ -4,10 +4,10 @@
 
 1. Get **Lowgear-Windows-x64.zip** from [Releases](https://github.com/Luminousyyh/lowgear/releases/latest). GitHub's automatic “Source code” archives contain Python source only.
 2. Select **Extract All**. Keep both executables and the `_internal` folder together. Double-click **Lowgear.exe**.
-3. Click **Offline demo**. Watch the simulated desktop open a note, type, save and finish. Click **Open last report**. This path needs no API key, internet connection or installed Python.
-4. To try another task, choose **Model setup**. Use the exact ID of a vision model available to your server. Ollama and LM Studio presets fill in the URL only. Start the server and load a model first. Use the server's base URL, usually ending in `/v1`.
+3. Click **Offline demo**. Watch the simulated desktop open a note, type, save and finish. Click **Report**. This path needs no API key, internet connection or installed Python.
+4. To try another task, choose **Model**. Use the exact ID of a vision model available to your server. Ollama and LM Studio presets fill in the URL only. Start the server and load a model first. Use the server's base URL, usually ending in `/v1`.
 5. **Test sample** sends a generated screenshot to your chosen server. It checks the response format without executing a proposed action. A retry on malformed output can mean two billable requests. Click **Use for session** to apply. Voice and CLI credentials are configured separately.
-6. Close private windows. Type a goal and click **Dry run**. This shares a screenshot with the model without acting. **Go live** can operate your computer. Keep confirmation set to **all**, review each proposal and use **STOP** or double Esc to stop before another step.
+6. Close private windows. Type a goal and click **Preview**. This shares a screenshot with the model without acting. **Drive** can operate your computer. [Read about the four modes](panel.md), review each proposal and use **STOP** or double Esc to stop before another step.
 
 Settings entered here last until the process exits. If the window disappears, use the system tray to reopen it or choose **Quit Lowgear**. Desktop reports are under `%LOCALAPPDATA%\Lowgear\runs` on Windows and `~/Lowgear/runs` elsewhere. The CLI defaults to `runs` under the current directory.
 
@@ -39,7 +39,7 @@ If the hashes differ, discard the download. An unsigned application may trigger 
 Download the release wheel and run these commands from its folder using Python 3.11–3.13 in a virtual environment. The package installer needs network access to fetch dependencies. The installed demo runs offline.
 
 ```sh
-python -m pip install ./lowgear-0.4.0-py3-none-any.whl
+python -m pip install ./lowgear-0.5.0-py3-none-any.whl
 python -m lowgear demo
 python -m lowgear app
 ```

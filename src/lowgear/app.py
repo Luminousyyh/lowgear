@@ -24,6 +24,7 @@ from .desk_settings import desk_runs
 from .errors import LowgearError
 from .hotkeys import GlobalHotkeys, parse_combo
 from .loop import run_task
+from .session import SessionControls
 from .providers.openai_compatible import OpenAICompatibleProvider
 from .tray import TrayController
 from .voice import capture_voice_goal
@@ -78,6 +79,7 @@ class LowgearApp:
     def __init__(self, root, tk, image_tk, initial_goal: str = "", *,
                  integrations: bool = True, out_dir: Path | None = None) -> None:
         self.root = root
+        self.integrations = integrations
         self.tk = tk
         self.image_tk = image_tk
         self.sans = "Segoe UI" if sys.platform.startswith("win") else "Helvetica"
@@ -98,6 +100,14 @@ class LowgearApp:
         self.planner: OpenAICompatibleProvider | None = None
         self.settings_window = None
         self.demo_active = False
+        self.pending_start = False
+        self.task = ""
+        self.panel = None
+        self.controls = SessionControls()
+        self.pace = tk.StringVar(root, "balanced")
+        self.instructions = tk.StringVar(root)
+        self.voice_key = tk.StringVar(root)
+        self._speech = {}
 
         self.goal_var = tk.StringVar(value=initial_goal)
         self.status_var = tk.StringVar(value="Idle")
@@ -133,6 +143,8 @@ class LowgearApp:
         try:
             self.hotkey = GlobalHotkeys(
                 on_escape=lambda: self.queue.put(("hotkey_stop",)),
+                on_panel=lambda: self.queue.put(("panel",)),
+                escape_window=1.0,
                 ptt_combo=parse_combo(os.environ.get("LOWGEAR_PTT_HOTKEY")),
                 on_ptt_start=lambda: self.queue.put(("ptt_start",)),
                 on_ptt_stop=lambda: self.queue.put(("ptt_stop",)),
@@ -233,6 +245,7 @@ class LowgearApp:
         self.settings_button.grid(row=0, column=3, rowspan=2, padx=(0, 12))
         self.stop_button = self._button(header, "STOP  ·  double Esc", self.emergency_stop, "danger")
         self.stop_button.grid(row=0, column=4, rowspan=2)
+        self._button(header, "Mini", self.open_panel).grid(row=0, column=5, rowspan=2, padx=(8, 0))
         self.stop_button.configure(state="disabled")
 
         main = tk.Frame(root, bg=PAPER, padx=16, pady=14)
@@ -474,6 +487,11 @@ class LowgearApp:
 
     def _set_running(self, running: bool) -> None:
         self.running = running
+        if self.panel is not None and running:
+            self.panel.reset()
+        if not running:
+            self.invalidate()
+            self.controls.resume()
         state = "disabled" if running else "normal"
         self.demo_button.configure(state=state)
         self.settings_button.configure(state=state)
@@ -540,6 +558,41 @@ class LowgearApp:
 
     # ---------- run control ----------
 
+    def open_panel(self):
+        if self.panel is None:
+            from .panel import Pocket
+
+            self.panel = Pocket(self)
+        self.panel.show(focus=not self.running)
+
+    def _prepare(self, task):
+        self.task = task
+        self.controls = SessionControls(self.instructions.get(), self.pace.get())
+        self._speech = self.speech_options()
+
+    def speech_options(self):
+        key = self.voice_key.get().strip()
+        return {"api_key": key, "base_url": "https://api.openai.com/v1"} if key else {}
+
+    def invalidate(self):
+        holder, self.confirm_holder = self.confirm_holder, None
+        if holder is not None:
+            holder["approved"] = False
+            holder["event"].set()
+        self.approve_button.configure(state="disabled")
+        self.decline_button.configure(state="disabled")
+
+    def correct(self, text):
+        if not self.running or self.task not in {"plan", "realtime"} or not text.strip():
+            return
+        self.controls.interrupt(text)
+        self.invalidate()
+        self.controls.resume()
+        self._set_status("Replanning", "running")
+        self.title_var.set("Updating the plan…")
+        self.why_var.set("Your correction supersedes any pending step.")
+        self._log("Updated the instructions. Discarding any outstanding proposal.")
+
     def model_setup(self) -> None:
         if self.running or self.voice_busy:
             return
@@ -551,8 +604,9 @@ class LowgearApp:
         show_setup(self)
 
     def start_demo(self) -> None:
-        if self.running or self.voice_busy or self.settings_window is not None:
+        if self.running or self.pending_start or self.voice_busy or self.settings_window is not None:
             return
+        self._prepare("demo")
         self.stop_event = threading.Event()
         self.demo_active = True
         self.current_image = None
@@ -583,7 +637,7 @@ class LowgearApp:
             self.queue.put(("failed", str(exc)))
 
     def start_run(self, live: bool) -> None:
-        if self.running or self.voice_busy or self.settings_window is not None:
+        if self.running or self.pending_start or self.voice_busy or self.settings_window is not None:
             return
         goal = self.goal_var.get().strip()
         if not goal:
@@ -598,6 +652,7 @@ class LowgearApp:
             self.model_setup()
             return
 
+        self._prepare("plan" if live else "preview")
         self.stop_event = threading.Event()
         self.confirm_holder = None
         self.current_image = None
@@ -635,10 +690,17 @@ class LowgearApp:
         if run_mode == "guide":
             from .backends.guide import GuideBackend
 
-            return GuideBackend(on_stop=self.stop_event.set)
+            from .overlay import TkGuideOverlay
+
+            return GuideBackend(overlay=TkGuideOverlay(self.stop_event.is_set), on_stop=self.stop_event.set)
         from .backends import load_desktop_backend
 
-        return load_desktop_backend()
+        backend = load_desktop_backend()
+        if run_mode == "drive" and sys.platform == "win32":
+            from .target import FocusGuard
+
+            return FocusGuard(backend)
+        return backend
 
     def _worker(self, goal: str, live: bool, run_mode: str, confirm_mode: str, provider) -> None:
         try:
@@ -651,6 +713,7 @@ class LowgearApp:
                 confirm_mode=confirm_mode,
                 run_mode=run_mode,
                 max_steps=15,
+                controls=self.controls,
                 out_dir=self.out_dir,
                 confirm=self._confirm if live and run_mode != "guide" else None,
                 on_event=lambda event: self.queue.put(("event", event)),
@@ -664,9 +727,10 @@ class LowgearApp:
     # ---------- live voice ----------
 
     def start_live_voice(self) -> None:
-        if self.running or self.voice_busy or self.settings_window is not None:
+        if self.running or self.pending_start or self.voice_busy or self.settings_window is not None:
             return
         engine = self.engine_var.get()
+        self._prepare(engine)
         run_mode = self.run_mode_var.get()
         confirm_mode = "none" if run_mode == "guide" else self.mode_var.get()
         self.stop_event = threading.Event()
@@ -686,13 +750,16 @@ class LowgearApp:
         try:
             if engine == "realtime":
                 from .live.audio import MicStream, PCMPlayer
-                from .live.realtime import OpenAIRealtimeSession
+                from .live.realtime import OpenAIRealtimeSession, RealtimeSettings
                 from .policy import Policy
 
                 mic = MicStream().open()
                 player = PCMPlayer()
                 try:
                     session = OpenAIRealtimeSession(
+                        on_frame=lambda obs: self.queue.put(("frame", obs.image.copy())),
+                        settings=RealtimeSettings(api_key=self._speech.get("api_key")),
+                        controls=self.controls,
                         backend=self._backend_for_mode(run_mode),
                         policy=Policy(confirm_mode, run_mode=run_mode),
                         confirm=self._confirm,
@@ -723,7 +790,7 @@ class LowgearApp:
                     on_observation=lambda obs: self.queue.put(("frame", obs.image.copy(), obs.image_size)),
                     stop_requested=self.stop_event.is_set,
                     recorder=lambda: record_utterance(),
-                    transcriber=lambda wav: transcribe_wav(wav),
+                    transcriber=lambda wav: transcribe_wav(wav, **self._speech),
                     speaker=Speaker(),
                     out_dir=self.out_dir,
                 )
@@ -733,19 +800,24 @@ class LowgearApp:
             self.queue.put(("failed", str(exc)))
 
     def _confirm(self, action, reason: str) -> bool:
-        holder: dict[str, Any] = {"event": threading.Event(), "approved": False}
+        revision = self.controls.proposal
+        if self.stop_event.is_set() or not self.controls.current(revision):
+            return False
+        preview = str(action.args.get("text") or action.reason or reason)
+        holder: dict[str, Any] = {"event": threading.Event(), "approved": False,
+                                  "action": action, "preview": preview, "revision": revision}
         self.confirm_holder = holder
-        self.queue.put(("asking", reason))
+        self.queue.put(("asking", reason, holder))
         while not holder["event"].wait(0.1):
-            if self.stop_event.is_set():
+            if self.stop_event.is_set() or not self.controls.current(revision):
                 holder["approved"] = False
                 holder["event"].set()
                 break
-        return bool(holder["approved"])
+        return bool(holder["approved"]) and self.controls.current(revision) and not self.stop_event.is_set()
 
     def approve(self) -> None:
         holder = self.confirm_holder
-        if holder is None or holder["event"].is_set():
+        if holder is None or holder["event"].is_set() or not self.controls.current(holder["revision"]):
             return
         holder["approved"] = True
         holder["event"].set()
@@ -770,6 +842,9 @@ class LowgearApp:
         self._log("Declined the step.")
 
     def emergency_stop(self) -> None:
+        if self.pending_start and self.panel is not None:
+            self.panel.cancel()
+            return
         if not self.running:
             self._log("Nothing is running.")
             return
@@ -794,6 +869,9 @@ class LowgearApp:
         self.goal_var.set(text)
         self._log(f"Voice goal: {text}")
         self._set_status("Goal ready", "idle")
+        if self.panel is not None:
+            self.panel.message = self.panel.final = ""
+            self.panel.show()
 
     def voice_goal(self) -> None:
         if self.running or self.voice_busy:
@@ -802,11 +880,12 @@ class LowgearApp:
         self.speak_button.configure(state="disabled")
         self._set_status("Listening…", "running")
         self._log("Recording 5 seconds from the microphone. Speak your goal now.")
+        self._speech = self.speech_options()
         threading.Thread(target=self._voice_worker, daemon=True).start()
 
     def _voice_worker(self) -> None:
         try:
-            text = capture_voice_goal(5.0)
+            text = capture_voice_goal(5.0, **self._speech)
             self.queue.put(("voice_ok", text))
         except Exception as exc:
             self.queue.put(("voice_failed", str(exc)))
@@ -838,7 +917,11 @@ class LowgearApp:
         self.root.destroy()
 
     def _tray_action(self, action: str) -> None:
-        if action == "open":
+        if action == "panel":
+            self.open_panel()
+        elif action == "open":
+            if self.panel is not None:
+                self.panel.win.withdraw()
             try:
                 self.root.deiconify()
                 self.root.lift()
@@ -861,8 +944,21 @@ class LowgearApp:
             self._on_close()
 
     def _ptt_start(self) -> None:
-        if self.running or self.voice_busy or self.settings_window is not None:
+        if self.running or self.pending_start or self.voice_busy or self.settings_window is not None:
             return
+        self._speech = self.speech_options()
+        if not self._speech and not os.getenv("LOWGEAR_API_KEY") and not os.getenv("LOWGEAR_BASE_URL"):
+            if self.panel is not None:
+                self.open_panel()
+                if not self.panel.options:
+                    self.panel.preferences()
+                self.panel.final = ""
+                self.panel.message = self.panel.t("Add a voice key in Options before recording.",
+                                                  "请先在偏好中填写语音密钥，再按住说话。")
+            self._set_status("Voice setup", "info")
+            return
+        if self.panel is not None and not self.panel.win.winfo_viewable() and not self.root.winfo_viewable():
+            self.panel.show(focus=False)
         self.voice_busy = True
         self._ptt_event = threading.Event()
         self.speak_button.configure(state="disabled")
@@ -881,7 +977,7 @@ class LowgearApp:
             from .voice import record_until_release, transcribe_wav
 
             wav = record_until_release(event)
-            text = transcribe_wav(wav)
+            text = transcribe_wav(wav, **self._speech)
             self.queue.put(("voice_ok", text))
         except Exception as exc:
             self.queue.put(("voice_failed", str(exc)))
@@ -906,10 +1002,17 @@ class LowgearApp:
         tag = item[0]
         if tag == "event":
             self._handle_event(item[1])
+            if self.panel is not None:
+                self.panel.event(item[1])
+        elif tag == "panel":
+            self.open_panel()
         elif tag == "frame":
             self._show_frame(item[1])
         elif tag == "asking":
-            self._handle_asking(item[1])
+            if item[2] is self.confirm_holder and not item[2]["event"].is_set():
+                self._handle_asking(item[1])
+                if self.panel is not None and not self.root.winfo_viewable():
+                    self.panel.show(focus=False)
         elif tag == "finished":
             self._handle_finished(item[1], item[2])
         elif tag == "failed":
@@ -919,6 +1022,9 @@ class LowgearApp:
         elif tag == "voice_ok":
             self._voice_done(item[1])
         elif tag == "voice_failed":
+            if self.panel is not None:
+                self.panel.final = ""
+                self.panel.message = str(item[1])
             self.voice_busy = False
             if not self.running:
                 self.speak_button.configure(state="normal")
@@ -933,6 +1039,8 @@ class LowgearApp:
             self._ptt_stop()
         elif tag == "live_finished":
             self._set_running(False)
+            if self.panel is not None:
+                self.panel.final = item[1]
             self._set_status("Live session ended", "info")
             self._log(item[1])
 
@@ -979,12 +1087,16 @@ class LowgearApp:
         elif kind == "speak":
             self._log("Speaking: " + str(event.get("text"))[:120])
         elif kind == "speech_started":
+            if self.confirm_holder and not self.controls.current(self.confirm_holder["revision"]):
+                self.invalidate()
             self._log("Speech detected (barge-in).")
 
     def _handle_asking(self, reason: str) -> None:
         if self.stop_event.is_set() or not self.running:
             return
         self.policy_var.set("Waiting for you · " + reason)
+        if self.confirm_holder:
+            self._set_json(json.dumps(self.confirm_holder["action"].to_dict(), ensure_ascii=False, indent=2))
         self.approve_button.configure(state="normal")
         self.decline_button.configure(state="normal")
         self._set_status("Awaiting approval", "awaiting")
@@ -995,6 +1107,9 @@ class LowgearApp:
         demo, self.demo_active = self.demo_active, False
         self._set_running(False)
         status = result.status
+        if self.panel is not None:
+            self.panel.final = self.title_var.get() if status == "planned" and self.title_var.get() != "Finish the run" else result.summary
+            self.panel.message = self.why_var.get() if status == "planned" else ""
         if status == "finished" and demo:
             self._set_status("Demo complete", "ok")
             self.title_var.set("Sample note saved")
@@ -1023,6 +1138,9 @@ class LowgearApp:
             self._log(f"Report: {result.report_path}")
 
     def _handle_failed(self, message: str) -> None:
+        if self.panel is not None:
+            self.panel.final = ""
+            self.panel.message = message
         self.demo_active = False
         self._set_running(False)
         self._set_status("Error", "error")
@@ -1065,5 +1183,7 @@ def run_app(initial_goal: str = "") -> int:
         root.minsize(min(960, width), min(680, height))
     except Exception:
         pass
+    if os.getenv("LOWGEAR_START", "panel") != "desk":
+        app.open_panel()
     root.mainloop()
     return 0

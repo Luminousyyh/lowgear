@@ -24,16 +24,24 @@
   <a href="README.zh-CN.md">中文</a>
 </p>
 
-## [Download for Windows x64 ↓](https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/Lowgear-Windows-x64.zip)
+## [Download for Windows x64 ↓](https://github.com/Luminousyyh/lowgear/releases/download/v0.5.0/Lowgear-Windows-x64.zip)
 
 **Windows 10 / 11 · Portable ZIP · Python included**
 
-[All downloads and SHA-256 checksums](https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0) · [Troubleshooting](docs/download.md) · [Python wheel](https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/lowgear-0.4.0-py3-none-any.whl)
+[All downloads and SHA-256 checksums](https://github.com/Luminousyyh/lowgear/releases/tag/v0.5.0) · [Troubleshooting](docs/download.md) · [Python wheel](https://github.com/Luminousyyh/lowgear/releases/download/v0.5.0/lowgear-0.5.0-py3-none-any.whl)
 
 1. **Extract All** and open **Lowgear.exe**. Keep the `_internal` folder beside it.
-2. Click **Offline demo**, then **Open last report**. Watch a note being created and saved on a simulated desktop. No credentials, internet, or changes to your real desktop.
-3. For your own tasks, choose **Model setup**. Enter a vision model ID, base URL and any required key. **Test sample** sends a generated image to the server and may incur charges. **Use for session** applies the settings until you quit.
-4. Close private windows before **Dry run**, which sends your real screen to the model. **Go live** can control the desktop. Keep confirmation set to **all**. Use **STOP** or double Esc to stop.
+2. Click **Offline demo**, then **Report**. Watch a note being created and saved on a simulated desktop. No credentials, internet, or changes to your real desktop.
+3. For your own tasks, choose **Model**. Enter a vision model ID, base URL and any required key. **Test sample** sends a generated image to the server and may incur charges. **Use for session** applies the settings until you quit.
+4. Close private windows. Try **Preview** for one proposal or **Guide** for on-screen directions. **Drive** and **Background** ask you to approve each action. Press **Stop** or double Esc to stop.
+
+### A small panel for everyday tasks
+
+<img src="site/pocket.png" width="430" alt="Lowgear desktop task panel in English">
+
+Open with **Ctrl+Shift+Space**. Type your request or hold **Ctrl+Alt+Space** to dictate. Press Enter and switch to your app during the three-second countdown. Enter a correction while it works to replace the pending step. The **Control desk** link opens the full preview and logs.
+
+[Walk through the panel, voice setup and limitations](docs/panel.md)
 
 Windows may show a warning for the unsigned build. Check the [download guide](docs/download.md). The tray menu reopens the window or quits the process. The terminal command in the ZIP is `.\lowgear-cli.exe`.
 
@@ -62,7 +70,7 @@ one-click STOP, optional spoken goals, and a global **double-tap Esc** emergency
 For Windows, macOS or Linux with Python 3.11–3.13 and pipx. The Windows ZIP already includes the runtime and CLI.
 
 ```bash
-pipx install "https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/lowgear-0.4.0-py3-none-any.whl"
+pipx install "https://github.com/Luminousyyh/lowgear/releases/download/v0.5.0/lowgear-0.5.0-py3-none-any.whl"
 lowgear demo
 lowgear doctor
 ```
@@ -82,7 +90,7 @@ Prefer a virtual environment?
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 lowgear demo
 ```
 
@@ -108,7 +116,7 @@ and a one-line reason, and waits for `y`. Pressing Enter, answering `n`, or runn
 interactive terminal declines the step and ends the run. In a live run, **double-tap Esc anywhere**
 (or press the red STOP button in the control desk) stops before the next action.
 
-Prefer a window to a prompt? Launch the control desk with `lowgear app`:
+Run `lowgear app` and select **Control desk** to open the full window:
 
 <p align="center">
   <img src="assets/control-desk.png" alt="Lowgear Control Desk: goal field, screen preview, proposal card with Approve & act / Decline, STOP button, and run log." width="860">
@@ -120,7 +128,7 @@ of exactly what the model sees, in-window approval, a one-click STOP, and a **Sp
 **Voice goal (optional).** The Windows ZIP includes the audio libraries. Python installs can add the voice extra in a virtual environment. Both need a microphone and a speech endpoint.
 
 ```bash
-python -m pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+python -m pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 export LOWGEAR_STT_MODEL="whisper-1"     # or a local speech model on your endpoint
 lowgear run --voice --live
 ```
@@ -133,7 +141,7 @@ trace. See [docs/providers.md](docs/providers.md#voice-goals).
 <summary>What a run looks like</summary>
 
 ```text
-lowgear 0.4.0 · live · model your-vision-model · backend desktop
+lowgear 0.5.0 · live · model your-vision-model · backend desktop
 
 Step 1: observed 1280x800 screenshot
   propose  click at (42, 18)
@@ -202,13 +210,13 @@ model and read [docs/safety.md](docs/safety.md).
   - **background** reads the foreground window's UI Automation tree and acts through `invoke`,
     `set_value`, `toggle`, `select`, `focus` without moving the pointer or typing into other apps.
     Password fields are never read or filled; unsupported controls fail explicitly. Needs
-    `python -m pip install "lowgear[background] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"`. See [docs/modes.md](docs/modes.md).
+    `python -m pip install "lowgear[background] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"`. See [docs/modes.md](docs/modes.md).
   - **guide** draws click/type annotations on a click-through overlay with Next/Stop and never sends
     input.
 - **Realtime live voice** — `lowgear live --engine realtime` connects to the OpenAI Realtime
   WebSocket protocol: streaming PCM16 microphone audio, spoken replies, change-gated screen frames,
   `computer_action` / `look` tools, barge-in, and policy/confirmation before actions. Needs
-  `python -m pip install "lowgear[realtime] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"` and a realtime model.
+  `python -m pip install "lowgear[realtime] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"` and a realtime model.
 - **Turn-taking fallback** — `lowgear live --engine fallback` uses VAD → STT → the existing loop →
   TTS, so any STT + vision planner works. `--engine` is selectable in the control desk too.
 - **TTS** — system speech (Windows SAPI / macOS `say` / `espeak`/`spd-say`) or OpenAI-compatible
@@ -232,7 +240,7 @@ model and read [docs/safety.md](docs/safety.md).
 **pipx (recommended for the CLI):**
 
 ```bash
-pipx install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+pipx install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 ```
 
 **pip in a virtual environment:**
@@ -240,14 +248,14 @@ pipx install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zi
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 ```
 
 **With voice support:**
 
 ```bash
-pipx install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
-# or, in a virtual environment: pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+pipx install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
+# or, in a virtual environment: pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 ```
 
 **From a clone (for development):**
@@ -401,7 +409,7 @@ own the record. Read [docs/architecture.md](docs/architecture.md) for the map an
 
 | Platform | Status in v0.4 | Notes |
 | --- | --- | --- |
-| Windows 10/11 | Portable x64 | Primary target. Primary display only. Control desk, voice goal, and double-Esc stop live-tested. |
+| Windows 10/11 | Portable x64 | Primary target. Primary display only. The release tests exercise the panel and offline demo. Hardware and paid provider availability vary. |
 | macOS | Python demo in CI | Needs Accessibility and Screen Recording permissions. |
 | Linux | Python demo in CI | X11 expected; Wayland input and capture can be restricted. |
 
@@ -419,7 +427,7 @@ a simulated backend and a fake capture.
 - The desktop backend captures the primary display. Screen images may include sensitive text.
 - Background mode requires UI Automation support in the target Windows app.
 - Audio features require suitable devices, service credentials and models. The packaged runtime includes the client libraries.
-- Model setup configures the desktop vision planner for this session. It does not configure speech services or the CLI.
+- Model configures the vision planner for this session. Options accepts a separate OpenAI voice key. CLI configuration is independent.
 - No replay engine. The report is for inspection, not deterministic re-execution.
 - The emergency stop is cooperative: an in-flight model request must return before Lowgear stops.
   A decline ends the run rather than asking for an alternative step.

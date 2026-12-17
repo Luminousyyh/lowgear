@@ -5,10 +5,10 @@ engines behind the same mode/policy/backend core.
 
 ## OpenAI Realtime engine (`--engine realtime`)
 
-Continuous audio input/output plus screen frames over the OpenAI Realtime WebSocket protocol.
+Continuous audio input/output plus screen frames over the OpenAI Realtime WebSocket protocol. The desktop [task panel](panel.md) also accepts typed updates and can mute outgoing microphone chunks. Only LOWGEAR_REALTIME_API_KEY is sent to a custom Realtime host.
 
 ```bash
-python -m pip install "lowgear[realtime] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+python -m pip install "lowgear[realtime] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 export LOWGEAR_API_KEY="sk-..."                 # or OPENAI_API_KEY
 export LOWGEAR_REALTIME_MODEL="gpt-realtime"    # default
 lowgear live --engine realtime --mode drive --confirm risky
@@ -20,7 +20,7 @@ lowgear live --engine realtime --mode drive --confirm risky
   instructions, and two tools: `computer_action` (the Lowgear action grammar) and `look` (fresh
   screenshot).
 - **Audio:** microphone PCM16 mono 24 kHz chunks are appended with `input_audio_buffer.append`;
-  `response.audio.delta` chunks play through `sounddevice`. Earphones are recommended (no echo
+  `response.output_audio.delta` chunks play through `sounddevice`. Earphones are recommended (no echo
   cancellation).
 - **Screen:** a change-gated frame pump sends `input_image` items roughly once per second (and on
   `look`, after tool calls, and at session start) using the same annotated JPEG as the step loop.
@@ -35,9 +35,7 @@ lowgear live --engine realtime --mode drive --confirm risky
 - **Traces:** events are printed and the session keeps no audio files.
 
 Testing: the protocol is covered by a fake transport/microphone/player test (session update, audio
-chunks, image frames, tool call, policy confirmation/decline, response.cancel, error handling). The
-realtime provider itself was not live-tested here because the available DeepSeek key exposes no
-Realtime model; a real OpenAI-compatible Realtime key is required for that.
+chunks, image frames, tool call, policy confirmation/decline, response.cancel, error handling). An additional loopback test exercises real WebSocket messages and accepted updates during approval. Paid Realtime service and microphone hardware are outside these tests.
 
 ## Fallback engine (`--engine fallback`)
 

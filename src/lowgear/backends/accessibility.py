@@ -6,6 +6,7 @@ Windows-first. `uiautomation` is imported lazily; tests inject fake controls.
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -195,6 +196,7 @@ class AccessibilityBackend(Backend):
     def __init__(self, desktop: Backend | None = None) -> None:
         self._desktop = desktop or DesktopBackend()
         self._auto = None
+        self._last_app = None
         self._elements: dict[str, tuple[Any, UiNode]] = {}
 
     def _load(self):
@@ -218,6 +220,11 @@ class AccessibilityBackend(Backend):
             raise BackendError(f"Could not read the foreground window with UI Automation: {exc}") from exc
         if control is None:
             raise BackendError("No foreground window is available for background mode.")
+        if getattr(control, "ProcessId", None) == os.getpid():
+            if self._last_app is None or not self._last_app.Exists(0, 0):
+                raise BackendError("Select the target app during the countdown before starting Background.")
+            return self._last_app
+        self._last_app = control
         return control
 
     def capture(self) -> Capture:

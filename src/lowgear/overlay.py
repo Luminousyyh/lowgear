@@ -51,6 +51,9 @@ def describe(action: Action, geometry: Geometry) -> Annotation:
 class TkGuideOverlay:
     """Draw an annotation on a click-through fullscreen layer with a Next/Stop bar."""
 
+    def __init__(self, stopped=None):
+        self.stopped = stopped
+
     def show(self, action: Action, geometry: Geometry, reason: str = "") -> str:
         annotation = describe(action, geometry)
         if not sys.platform.startswith("win"):
@@ -146,6 +149,14 @@ class TkGuideOverlay:
             bar.focus_force()
         except Exception:
             pass
+        def poll_stop():
+            if self.stopped():
+                finish("stop")
+            else:
+                root.after(75, poll_stop)
+
+        if self.stopped:
+            root.after(75, poll_stop)
         root.mainloop()
         try:
             root.destroy()

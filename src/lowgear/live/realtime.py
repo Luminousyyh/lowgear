@@ -10,9 +10,11 @@ import base64
 import hashlib
 import json
 import os
+import queue
 import threading
 import time
 import urllib.parse
+from contextlib import ExitStack
 from dataclasses import dataclass
 
 from ..actions import ACTION_KINDS, Action, parse_action
@@ -21,6 +23,7 @@ from ..errors import ActionError, BackendError, LowgearError, ProviderError
 from ..observe import Observation, prepare_image
 from ..policy import Decision, Policy
 from ..prompt import image_data_url
+from ..session import SessionControls
 
 LIVE_INSTRUCTIONS = """You are Lowgear Live, a careful computer-use agent in a real-time voice and screen session.
 You hear the user continuously and receive screenshots of their primary display. Keep spoken replies short.
@@ -98,7 +101,8 @@ class WebSocketTransport:
         except Exception as exc:
             raise RealtimeError('Realtime needs the optional dependency: python -m pip install "websockets>=13" "sounddevice>=0.4" "numpy>=1.24".') from exc
         try:
-            self._ws = connect(url, additional_headers=headers, open_timeout=15)
+            self._stack = ExitStack()
+            self._ws = self._stack.enter_context(connect(url, additional_headers=headers, open_timeout=15))
         except Exception as exc:
             raise RealtimeError(f"Could not connect to the Realtime endpoint: {exc}") from exc
         self._timeout = timeout
@@ -118,7 +122,7 @@ class WebSocketTransport:
 
     def close(self) -> None:
         try:
-            self._ws.close()
+            self._stack.close()
         except Exception:
             pass
 
@@ -142,6 +146,8 @@ class OpenAIRealtimeSession:
         player=None,
         frame_thread: bool = True,
         audio_threads: bool = True,
+        controls: SessionControls | None = None,
+        on_frame=None,
     ) -> None:
         self.backend = backend
         self.settings = settings or RealtimeSettings()
@@ -161,6 +167,16 @@ class OpenAIRealtimeSession:
         self._assistant_text = ""
         self._response_active = False
         self.closed = False
+        self.controls = controls
+        self.on_frame = on_frame
+        self._inbox = queue.Queue()
+        self._busy = threading.Event()
+        self._blocked_responses = set()
+        self._active_id = None
+        self._discard = False
+        self._frames = threading.RLock()
+        self._step = 0
+        self._deadline = None
 
     def emit(self, kind: str, **fields) -> dict:
         event = {"type": kind, **fields}
@@ -191,7 +207,14 @@ class OpenAIRealtimeSession:
         if self._transport is not None:
             return self._transport
         api_key = self._api_key()
-        if not api_key and "api.openai.com" in self.endpoint():
+        url = urllib.parse.urlsplit(self.endpoint())
+        if url.scheme != "wss" and not (url.scheme == "ws" and url.hostname in {"localhost", "127.0.0.1", "::1"}):
+            raise RealtimeError("Use a secure wss:// server or a local WebSocket.")
+        if url.hostname != "api.openai.com":
+            if self.settings.api_key:
+                raise RealtimeError("The OpenAI voice key cannot be used on a custom server.")
+            api_key = os.getenv("LOWGEAR_REALTIME_API_KEY")
+        if not api_key and url.hostname == "api.openai.com":
             raise RealtimeError("LOWGEAR_API_KEY or OPENAI_API_KEY is required for the OpenAI Realtime endpoint.")
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         return WebSocketTransport(self.endpoint(), headers)
@@ -214,30 +237,38 @@ class OpenAIRealtimeSession:
         )
 
     def _refresh_frame(self, force: bool = False) -> Observation:
+        with self._frames:
+            return self._update_frame(force)
+
+    def _update_frame(self, force):
         try:
             obs = self._capture()
         except BackendError as exc:
             self.emit("error", message=str(exc))
             raise
-        digest = hashlib.sha1(obs.jpeg).hexdigest()
+        digest = hashlib.sha1(obs.jpeg + obs.view.encode()).hexdigest()
         if force or digest != self._last_frame_hash:
             self._last_frame_hash = digest
             self._latest_observation = obs
             self._send_image(obs)
+            if self.on_frame:
+                self.on_frame(obs)
             self.emit("frame", width=obs.image_size[0], height=obs.image_size[1], view_chars=len(obs.view))
         return obs
 
     def _session_update(self) -> None:
+        preferences = self.controls.instructions if self.controls else ""
+        pcm = {"type": "audio/pcm", "rate": 24000}
         self._send({
             "type": "session.update",
             "session": {
-                "modalities": ["audio", "text"],
-                "instructions": LIVE_INSTRUCTIONS,
-                "voice": self.settings.voice,
-                "input_audio_format": "pcm16",
-                "output_audio_format": "pcm16",
-                "input_audio_transcription": {"model": self.settings.transcribe_model},
-                "turn_detection": {"type": "server_vad"},
+                "type": "realtime", "output_modalities": ["audio"],
+                "instructions": LIVE_INSTRUCTIONS + ("\nUser preferences: " + preferences if preferences else ""),
+                "audio": {
+                    "input": {"format": pcm, "transcription": {"model": self.settings.transcribe_model},
+                              "turn_detection": {"type": "server_vad", "interrupt_response": False}},
+                    "output": {"format": pcm, "voice": self.settings.voice},
+                },
                 "tools": realtime_tools(),
                 "tool_choice": "auto",
             },
@@ -250,8 +281,12 @@ class OpenAIRealtimeSession:
             if self._stop_requested():
                 return
             try:
-                self._refresh_frame()
-            except Exception:
+                with self._frames:
+                    if not self._busy.is_set():
+                        self._refresh_frame()
+            except Exception as exc:
+                self.emit("error", message=str(exc))
+                self._stop.set()
                 return
 
     def _mic_loop(self) -> None:
@@ -261,7 +296,11 @@ class OpenAIRealtimeSession:
             if self._mic is None:
                 time.sleep(0.05)
                 continue
+            muted = self.controls and self.controls.muted.is_set()
             chunk = self._mic.read()
+            if muted or (self.controls and self.controls.muted.is_set()):
+                time.sleep(.005)
+                continue
             if chunk is None:
                 time.sleep(0.02)
                 continue
@@ -282,7 +321,37 @@ class OpenAIRealtimeSession:
 
     def _finish_call(self, call_id: str, output: str) -> None:
         self._function_output(call_id, output)
+        if not self._stopped() and (not self.controls or self.controls.current(self.controls.proposal)):
+            self._send({"type": "response.create"})
+
+    def _stopped(self):
+        return self._stop.is_set() or self._stop_requested() or (
+            self._deadline is not None and time.monotonic() >= self._deadline)
+
+    def _interrupt(self):
+        if self._active_id:
+            self._blocked_responses.add(self._active_id)
+        self._discard = True
+        self._assistant_text = ""
+        if self._player:
+            self._player.flush()
+        if self._response_active:
+            self._send({"type": "response.cancel"})
+            self._response_active = False
+
+    def _apply_notes(self):
+        if not self.controls:
+            return
+        notes = self.controls.take_notes()
+        if not notes:
+            return
+        self._interrupt()
+        self._refresh_frame(force=True)
+        self._send({"type": "conversation.item.create", "item": {
+            "type": "message", "role": "user",
+            "content": [{"type": "input_text", "text": note} for note in notes]}})
         self._send({"type": "response.create"})
+        self.emit("user_text", text=notes[-1])
 
     def _handle_call(self, call_id: str, name: str, arguments: str) -> None:
         if name == "look":
@@ -305,7 +374,8 @@ class OpenAIRealtimeSession:
             self.emit("error", message=f"Invalid action from the realtime model: {exc}")
             self._finish_call(call_id, f"Invalid action: {exc}. Reply with one valid action.")
             return
-        self.emit("action", action=action.to_dict(), step=1)
+        self._step += 1
+        self.emit("action", action=action.to_dict(), step=self._step)
         result = self.policy.check(action)
         self.emit("policy", decision=result.decision.value, reason=result.reason)
         approved = result.decision is Decision.ALLOW
@@ -316,6 +386,9 @@ class OpenAIRealtimeSession:
                 return
         elif result.decision is Decision.DENY:
             self._finish_call(call_id, f"Blocked by policy: {result.reason}")
+            return
+        if self._stopped() or (self.controls and not self.controls.wait(self.controls.proposal, self._stopped)):
+            self._function_output(call_id, "Superseded. No input sent.")
             return
         if action.kind == "finish":
             summary = action.args.get("summary") or "Finished."
@@ -332,49 +405,86 @@ class OpenAIRealtimeSession:
 
     def _handle_event(self, event: dict) -> None:
         kind = event.get("type")
-        if kind == "response.audio.delta":
+        response_id = event.get("response_id") or (event.get("response") or {}).get("id")
+        if response_id and response_id in self._blocked_responses:
+            return
+        if self._discard and str(kind).startswith("response.") and kind != "response.created":
+            return
+        if kind in {"response.audio.delta", "response.output_audio.delta"}:
             if self._player is not None and event.get("delta"):
                 self._player.feed(base64.b64decode(event["delta"]))
         elif kind == "input_audio_buffer.speech_started":
             self.emit("speech_started")
-            if self._player is not None:
-                try:
-                    self._player.flush()
-                except Exception:
-                    pass
-            if self._response_active:
-                self._send({"type": "response.cancel"})
-                self._response_active = False
+            self._interrupt()
         elif kind == "conversation.item.input_audio_transcription.completed":
             text = event.get("transcript") or ""
             if text.strip():
                 self.emit("user_text", text=text.strip())
-        elif kind == "response.audio_transcript.delta":
+        elif kind in {"response.audio_transcript.delta", "response.output_audio_transcript.delta", "response.output_text.delta"}:
             self._assistant_text += event.get("delta") or ""
-        elif kind == "response.audio_transcript.done":
-            text = event.get("transcript") or self._assistant_text
+        elif kind in {"response.audio_transcript.done", "response.output_audio_transcript.done", "response.output_text.done"}:
+            text = event.get("transcript") or event.get("text") or self._assistant_text
             self._assistant_text = ""
             if text.strip():
                 self.emit("assistant_text", text=text.strip())
         elif kind == "response.function_call_arguments.done":
-            self._handle_call(str(event.get("call_id") or ""), str(event.get("name") or ""), event.get("arguments") or "{}")
+            if self.controls:
+                revision = event.get("_seen", self.controls.revision)
+                self.controls.proposal = revision
+                if not self.controls.current(revision):
+                    return
+            self._busy.set()
+            try:
+                with self._frames:
+                    self._handle_call(str(event.get("call_id") or ""), str(event.get("name") or ""), event.get("arguments") or "{}")
+            finally:
+                self._busy.clear()
         elif kind == "response.created":
+            self._discard = False
+            self._active_id = response_id
             self._response_active = True
         elif kind == "response.done":
             self._response_active = False
             self.emit("response_done")
         elif kind == "error":
             error = event.get("error") if isinstance(event.get("error"), dict) else {}
+            if error.get("code") == "response_cancel_not_active":
+                return
             message = error.get("message") or event.get("message") or "Unknown realtime error"
             self.emit("error", message=str(message))
             raise RealtimeError(str(message))
         elif kind in {"session.created", "session.updated"}:
             self.emit("session", status=kind)
 
+    def _listen(self):
+        # Keep receiving barge-in even while a tool waits for a human decision.
+        while not self._stopped():
+            try:
+                raw = self._transport.recv()
+                if raw is None:
+                    continue
+                event = json.loads(raw)
+                if not isinstance(event, dict):
+                    continue
+                if event.get("type") == "input_audio_buffer.speech_started":
+                    self.controls.interrupt()
+                event["_seen"] = self.controls.revision
+                self._inbox.put(event)
+            except json.JSONDecodeError:
+                continue
+            except Exception as exc:
+                self.controls.interrupt()
+                self._inbox.put(exc)
+                return
+        self.controls.interrupt()
+
     def run(self, max_seconds: float | None = None) -> str:
         self._transport = self._connect()
         deadline = time.monotonic() + (max_seconds if max_seconds is not None else self.settings.max_seconds)
+        self._deadline = deadline
         try:
+            if self._stopped():
+                return "stopped"
             self._session_update()
             self._refresh_frame(force=True)
             if self._mic is None and self._audio_threads:
@@ -383,9 +493,21 @@ class OpenAIRealtimeSession:
                 self._threads.append(threading.Thread(target=self._mic_loop, daemon=True))
             if self._frame_thread_enabled:
                 self._threads.append(threading.Thread(target=self._frame_loop, daemon=True))
+            if self.controls:
+                self._threads.append(threading.Thread(target=self._listen, daemon=True))
             for thread in self._threads:
                 thread.start()
             while not self._stop.is_set() and not self._stop_requested() and time.monotonic() < deadline:
+                if self.controls:
+                    self._apply_notes()
+                    try:
+                        event = self._inbox.get(timeout=.08)
+                    except queue.Empty:
+                        continue
+                    if isinstance(event, Exception):
+                        raise RealtimeError(str(event)) from event
+                    self._handle_event(event)
+                    continue
                 raw = self._transport.recv()
                 if raw is None:
                     continue

@@ -40,7 +40,7 @@ def make_run_dir(out_dir: str | Path, goal: str) -> Path:
 def redact_action(action: Action, *, record_text: bool = False) -> dict[str, Any]:
     """Return a trace-safe action payload. Typed text is hidden by default."""
     data = action.to_dict()
-    if action.kind == "type" and not record_text:
+    if action.kind in {"type", "set_value"} and not record_text:
         text = data.pop("text", "")
         data["text_redacted"] = True
         data["text_length"] = len(text)

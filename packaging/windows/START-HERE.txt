@@ -2,16 +2,20 @@ Lowgear   /   Windows 10 and 11   /   x64
 
 1. Extract the entire ZIP to a short path in your user folder.
    Keep both programs and the _internal folder together.
-2. Open Lowgear.exe. Click Offline demo, then Open last report.
+2. Open Lowgear.exe. Click Offline demo, then Report.
    The demo uses a simulated desktop. It needs no key, model or internet.
-3. For your own goal, open Model setup. Enter a vision model ID and the
+3. For your own goal, open Model. Enter a vision model ID and the
    server's base URL. Enter a key if required. Test sample sends a generated
    image to that server and may incur API charges. Choose Use for session.
-4. Close private windows before Dry run. It shares your real screen with
-   the configured model but sends no desktop input. Go live can control
-   your computer. Keep Confirm set to all and check each action.
+4. Close private windows before Preview. It shares your real screen with
+   the configured model but sends no desktop input. Drive can control
+   your computer. Review each proposed action.
 5. Press STOP or double-tap Esc to stop before the next action. If the
    window hides when closed, use the tray menu to reopen it or quit.
+
+Ctrl+Shift+Space opens the panel. Hold Ctrl+Alt+Space to dictate.
+Enter a correction during a live task to discard a pending action.
+Use Options for voice and Control desk for advanced settings.
 
 Reports are saved under %LOCALAPPDATA%\Lowgear\runs.
 For the terminal, run .\lowgear-cli.exe --help from PowerShell.
@@ -20,11 +24,11 @@ Troubleshooting and checksums: https://github.com/Luminousyyh/lowgear/releases
 
 使用说明
 
-请先完整解压，保留 _internal 目录。双击 Lowgear.exe，点击 Offline demo
-即可离线体验。演示结束后点击 Open last report 查看逐步报告。
+请先完整解压，保留 _internal 目录。双击 Lowgear.exe，点击离线体验
+即可离线体验。演示结束后点击报告 查看逐步报告。
 
-使用自己的任务时，点击 Model setup 填写支持图片输入的模型和服务地址。
-Test sample 只发送内置示例图，服务商可能收费。Use for session 仅在本次
-运行中生效。Dry run 会把当前屏幕发给模型，请提前关闭隐私窗口。
-Go live 可操作电脑，建议保留逐步确认。按 STOP 或连按两次 Esc 停止。
+使用自己的任务时，点击模型 填写支持图片输入的模型和服务地址。
+测试示例只发送内置示例图，服务商可能收费。本次使用仅在本次
+运行中生效。预览会把当前屏幕发给模型，请提前关闭隐私窗口。
+操作模式可控制电脑，需要逐步确认。按停止 或连按两次 Esc 停止。
 若关闭后最小化到托盘，可在托盘菜单中重新打开或彻底退出。

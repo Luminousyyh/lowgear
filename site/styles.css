@@ -2273,3 +2273,18 @@ h2 {
     transition-duration: 0.001ms !important;
   }
 }
+
+.pocket-tour {
+  display: grid;
+  grid-template-columns: minmax(0, 430px) minmax(0, 1fr);
+  gap: clamp(20px, 5vw, 72px);
+  align-items: center;
+  margin: 0 0 40px;
+  padding: clamp(16px, 4vw, 56px);
+  background: #eee9dc;
+  border-radius: 22px;
+}
+.pocket-tour img { display:block; width:100%; height:auto; box-shadow:0 12px 36px #292d2824; border-radius:8px }
+.pocket-tour p { margin: 12px 0; line-height: 1.55 }
+.pocket-tour kbd { white-space:nowrap; padding:2px 5px; border:1px solid #d1c9b8; background:#fffaf2; border-radius:5px; font-size:.86em }
+@media (max-width: 800px) { .pocket-tour { grid-template-columns:minmax(0, 1fr) } .pocket-tour img { max-width:430px; margin:auto } }

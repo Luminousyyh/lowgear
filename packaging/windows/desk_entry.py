@@ -28,7 +28,10 @@ def self_test() -> None:
         root.withdraw()
         try:
             desk = LowgearApp(root, tk, ImageTk, integrations=False, out_dir=Path(tmp))
-            desk.demo_button.invoke()
+            from lowgear.panel import Pocket
+
+            desk.panel = Pocket(desk)
+            desk.panel.demo.invoke()
             deadline = time.monotonic() + 25
             while desk.running and time.monotonic() < deadline:
                 root.update()
@@ -37,6 +40,9 @@ def self_test() -> None:
                 raise RuntimeError("The desktop demo did not produce a report.")
             if desk.current_step != 4 or desk.preview_photo is None:
                 raise RuntimeError("The Tk preview did not render four steps.")
+            desk.panel.render()
+            if not desk.panel.final or not desk.panel.photo:
+                raise RuntimeError("The popover did not render the demo.")
         finally:
             root.destroy()
 

@@ -10,7 +10,7 @@ authors:
   - family-names: Yao
     given-names: Yuhao
     email: yaoyuhao03@zju.edu.cn
-version: 0.4.0
+version: 0.5.0
 date-released: "2026-12-17"
 license: MIT
 repository-code: "https://github.com/Luminousyyh/lowgear"

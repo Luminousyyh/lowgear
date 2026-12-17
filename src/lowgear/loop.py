@@ -15,6 +15,7 @@ from .observe import Observation, build_observation
 from .policy import Decision, Policy
 from .providers.base import Provider
 from .report import write_report
+from .session import SessionControls
 from .trace import RunTrace, make_run_dir, redact_action
 
 MAX_STEPS_LIMIT = 50
@@ -67,6 +68,7 @@ def run_task(
     on_event: EventObserver | None = None,
     on_observation: Callable[[Observation], None] | None = None,
     stop_requested: Callable[[], bool] | None = None,
+    controls: SessionControls | None = None,
 ) -> RunResult:
     """Run one goal. Without ``live`` it only observes and proposes one step.
 
@@ -119,13 +121,29 @@ def run_task(
         )
         try:
             for step in range(1, max_steps + 1):
+                if controls:
+                    import time
+
+                    while controls.paused.is_set() and not should_stop():
+                        time.sleep(.05)
+                    revision, task = controls.snapshot(goal)
+                    controls.proposal = revision
+                else:
+                    task = goal
+
+                def superseded():
+                    if controls and not controls.current(revision):
+                        emit(trace.log("superseded", step=step))
+                        return True
+                    return False
+
                 if should_stop():
                     status = "interrupted"
                     summary = "Stopped at your request before the next step."
                     break
                 try:
                     observation = build_observation(
-                        backend, goal, step, max_steps, history, max_width=max_width
+                        backend, task, step, max_steps, history, max_width=max_width
                     )
                 except BackendError as exc:
                     status, summary = "error", str(exc)
@@ -159,6 +177,8 @@ def run_task(
                     summary = "Stopped at your request before asking the model."
                     break
 
+                if superseded():
+                    continue
                 try:
                     proposed = provider.plan(observation)
                     action = validate_action(proposed, image_size=observation.image_size)
@@ -176,6 +196,8 @@ def run_task(
                     summary = "Stopped at your request before using the proposed action."
                     break
 
+                if superseded():
+                    continue
                 policy_result = policy.check(action)
                 emit(
                     trace.log(
@@ -189,7 +211,12 @@ def run_task(
                 if not live:
                     status = "planned"
                     steps_done = 1
-                    summary = f"Dry run: proposed {action.brief()}. Nothing was executed."
+                    if action.kind == "finish" and action.args.get("summary"):
+                        summary = action.args["summary"]
+                    elif action.kind in {"type", "set_value"} and not record_text:
+                        summary = f"Dry run: proposed {action.kind} (text hidden). Nothing was executed."
+                    else:
+                        summary = f"Dry run: proposed {action.brief()}. Nothing was executed."
                     break
 
                 if policy_result.decision is Decision.DENY:
@@ -204,6 +231,8 @@ def run_task(
                     if confirm is not None:
                         approved = bool(confirm(action, policy_result.reason))
                     emit(trace.log("confirmation", step=step, approved=approved))
+                    if not should_stop() and superseded():
+                        continue
                     if not approved:
                         output = "Declined by the person; no input was sent."
                         emit(trace.log("result", step=step, ok=False, output=output))
@@ -216,11 +245,15 @@ def run_task(
                             summary = "Stopped because the next step was not approved."
                         break
 
+                if controls and action.kind != "finish":
+                    controls.wait(revision, should_stop)
                 if should_stop():
                     status = "interrupted"
                     summary = "Stopped at your request before executing the step."
                     steps_done = step - 1
                     break
+                if superseded():
+                    continue
 
                 if action.kind == "finish":
                     summary = action.args.get("summary") or "Finished."

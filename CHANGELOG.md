@@ -4,6 +4,20 @@ All notable changes to Lowgear are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-17
+
+### Added
+- A draggable English and Chinese popover with one input for goals and corrections, a countdown before sharing, four modes, live step previews, approvals and an offline walkthrough.
+- Ctrl+Shift+Space opens the panel. Hold Ctrl+Alt+Space to dictate. Live voice supports text updates and microphone mute.
+- Session preferences, three action speeds and pause with replanning for ordinary live tasks.
+- Windows foreground checks for keyboard input and checks for pointer actions aimed at Lowgear.
+
+### Fixed
+- Discard outstanding proposals after a correction or pause, including during confirmation.
+- Use the Realtime GA audio schema, handle speech during approval and isolate OpenAI voice keys from custom Realtime hosts.
+- Double Esc also cancels the countdown and closes pending Guide instructions.
+- Hide background set_value payloads in action records by default.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added
@@ -119,6 +133,7 @@ First public pre-release. Windows-first CLI, no PyPI package.
 - Primary display only; no multi-monitor, voice, streaming, tray app, or background mode.
 - No password-field detection, sandboxing, replay engine, or native Anthropic/Gemini adapters.
 
+[0.5.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.2.0

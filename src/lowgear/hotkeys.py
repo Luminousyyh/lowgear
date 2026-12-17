@@ -129,8 +129,11 @@ class GlobalHotkeys:
         on_ptt_start: Callable[[], None] | None = None,
         on_ptt_stop: Callable[[], None] | None = None,
         escape_window: float = DEFAULT_WINDOW_SECONDS,
+        on_panel: Callable[[], None] | None = None,
     ) -> None:
         self._on_escape = on_escape
+        self._on_panel = on_panel
+        self._panel = PushToTalkState(parse_combo(os.getenv("LOWGEAR_PANEL_HOTKEY", "ctrl+shift+space")))
         self._ptt = PushToTalkState(ptt_combo if ptt_combo is not None else parse_combo(os.environ.get("LOWGEAR_PTT_HOTKEY")))
         self._on_ptt_start = on_ptt_start
         self._on_ptt_stop = on_ptt_stop
@@ -154,13 +157,17 @@ class GlobalHotkeys:
 
     def _press(self, key) -> None:
         name = _key_name(key)
+        if self._on_panel and self._panel.press(name) == "start":
+            self._on_panel()
         if name == "esc" and self._on_escape is not None and self._escape.press():
             self._on_escape()
         if self._ptt.press(name) == "start" and self._on_ptt_start is not None:
             self._on_ptt_start()
 
     def _release(self, key) -> None:
-        if self._ptt.release(_key_name(key)) == "stop" and self._on_ptt_stop is not None:
+        name = _key_name(key)
+        self._panel.release(name)
+        if self._ptt.release(name) == "stop" and self._on_ptt_stop is not None:
             self._on_ptt_stop()
 
     def stop(self) -> None:

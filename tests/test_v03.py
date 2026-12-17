@@ -353,7 +353,7 @@ def test_tray_mapping_and_ptt_state_machine():
     tray = TrayController(actions.append)
     for _label, action in tray.menu_actions():
         tray.dispatch(action)
-    assert actions == ["open", "stop", "guide", "live", "quit"]
+    assert actions == ["panel", "open", "stop", "guide", "live", "quit"]
     assert tray_icon_image(32).size == (32, 32)
     assert parse_combo("off") == frozenset()
     state = PushToTalkState(frozenset({"ctrl", "alt", "space"}))

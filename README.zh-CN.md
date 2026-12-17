@@ -22,16 +22,24 @@
   <a href="README.md">English</a>
 </p>
 
-## [下载 Windows x64 免安装版 ↓](https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/Lowgear-Windows-x64.zip)
+## [下载 Windows x64 免安装版 ↓](https://github.com/Luminousyyh/lowgear/releases/download/v0.5.0/Lowgear-Windows-x64.zip)
 
 **Windows 10 / 11 · 内置 Python 运行环境 · 无需安装 Git**
 
-[全部下载与 SHA-256 校验值](https://github.com/Luminousyyh/lowgear/releases/tag/v0.4.0) · [排查常见问题](docs/download.md) · [Python 安装包](https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/lowgear-0.4.0-py3-none-any.whl)
+[全部下载与 SHA-256 校验值](https://github.com/Luminousyyh/lowgear/releases/tag/v0.5.0) · [排查常见问题](docs/download.md) · [Python 安装包](https://github.com/Luminousyyh/lowgear/releases/download/v0.5.0/lowgear-0.5.0-py3-none-any.whl)
 
 1. 完整解压 ZIP，保留旁边的 `_internal` 目录，双击 **Lowgear.exe**。
-2. 点 **Offline demo**，再点 **Open last report**。离线演示会在模拟桌面上新建、填写和保存便签，无需联网或 API Key。
-3. 要执行自己的任务，点 **Model setup**，填写视觉模型 ID、服务地址和需要的密钥。**Test sample** 只发送内置示例图，服务商可能收费。点 **Use for session** 应用配置，退出进程后失效。
-4. 先关闭隐私窗口。**Dry run** 会将真实屏幕发给模型，只给出建议。**Go live** 可以操作真实桌面，建议保留 **Confirm → all** 逐步审批。点击 **STOP** 或连按两次 Esc 可请求停止。
+2. 点 **离线体验**，再点 **报告**。离线演示会在模拟桌面上新建、填写和保存便签，无需联网或 API Key。
+3. 要执行自己的任务，点 **模型**，填写视觉模型 ID、服务地址和需要的密钥。**测试示例** 只发送内置示例图，服务商可能收费。点 **本次使用** 应用配置，退出进程后失效。
+4. 先关闭隐私窗口。**预览**会将主屏截图发给模型，只给出建议。**引导**会标记操作位置。**操作**和**后台**需要逐步确认。点击**停止**或连按两次 Esc 可请求停止。
+
+### 随时唤出的小浮窗
+
+<img src="assets/pocket-zh.png" width="390" alt="Windows 中文浮窗，演示在模拟桌面编写便签">
+
+按 **Ctrl+Shift+Space** 唤出浮窗，输入任务或按住 **Ctrl+Alt+Space** 说话。核对文字后按回车，在 3 秒倒计时内切到目标应用。运行中可以在原输入框补充要求，尚未执行的旧方案会失效。完整控制台仍可查看详细记录。
+
+**偏好**里可填写会话指令、切换操作节奏和单独配置 OpenAI 语音密钥。实时语音会持续共享麦克风和主屏幕。静音只会停止发送新的音频，点停止结束整场会话。模型与语音服务可能收费。[操作指南与功能边界](docs/panel.md)
 
 当前免安装版未签名，Windows 可能提示未知发布者。请核对发布页的 SHA-256 校验值。若关闭后窗口隐藏，可在系统托盘菜单中重新打开或退出。桌面报告位于 `%LOCALAPPDATA%\Lowgear\runs`，压缩包里的命令行程序为 `lowgear-cli.exe`。
 
@@ -52,7 +60,7 @@ OpenAI 兼容模型，它会**一次只做一步**：看一张新截图，提出
 适用于已安装 Python 3.11–3.13 和 pipx 的 Windows、macOS 或 Linux 用户。Windows 免安装版可直接跳过这一步。
 
 ```bash
-pipx install "https://github.com/Luminousyyh/lowgear/releases/download/v0.4.0/lowgear-0.4.0-py3-none-any.whl"
+pipx install "https://github.com/Luminousyyh/lowgear/releases/download/v0.5.0/lowgear-0.5.0-py3-none-any.whl"
 lowgear demo
 lowgear doctor
 ```
@@ -72,7 +80,7 @@ lowgear app
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 lowgear demo
 ```
 
@@ -107,7 +115,7 @@ lowgear run "打开记事本，输入一条提醒我活动的短句。" --live
 **语音目标（可选）** 需要麦克风和可选依赖：
 
 ```bash
-python -m pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+python -m pip install "lowgear[voice] @ https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 export LOWGEAR_STT_MODEL="whisper-1"     # 或你端点上的本地语音模型
 lowgear run --voice --live
 ```
@@ -120,7 +128,7 @@ Lowgear 录制 5 秒（`--voice-seconds`），把 WAV 发到 `{LOWGEAR_BASE_URL}
 <summary>一次运行大致是这样</summary>
 
 ```text
-lowgear 0.4.0 · live · model your-vision-model · backend desktop
+lowgear 0.5.0 · live · model your-vision-model · backend desktop
 
 Step 1: observed 1280x800 screenshot
   propose  click at (42, 18)
@@ -172,12 +180,12 @@ Lowgear 故意很慢，因为它动的是真实桌面：
 
 ```bash
 # 推荐：pipx 安装命令行工具
-pipx install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+pipx install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 
 # 或虚拟环境
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.4.0.zip"
+pip install "https://github.com/Luminousyyh/lowgear/archive/refs/tags/v0.5.0.zip"
 
 # 从源码开发
 git clone https://github.com/Luminousyyh/lowgear.git

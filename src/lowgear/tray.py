@@ -9,6 +9,7 @@ from typing import Callable
 from PIL import Image, ImageDraw
 
 MENU_ACTIONS: tuple[tuple[str, str], ...] = (
+    ("Ask Lowgear", "panel"),
     ("Open Control Desk", "open"),
     ("Stop / Pause", "stop"),
     ("Guide from current goal", "guide"),

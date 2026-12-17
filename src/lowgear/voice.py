@@ -78,8 +78,8 @@ def record_until_release(stop_event, samplerate: int = DEFAULT_SAMPLE_RATE) -> b
 
     try:
         with sd.RawInputStream(samplerate=samplerate, channels=1, dtype="int16", callback=callback):
-            while not stop_event.wait(0.03):
-                pass
+            # Bound the recording even if a global key-up event is lost.
+            stop_event.wait(60)
     except Exception as exc:
         raise VoiceError(f"Could not record from the microphone: {exc}") from exc
     pcm = b"".join(chunks)
