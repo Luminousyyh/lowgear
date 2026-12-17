@@ -43,14 +43,17 @@ def synthesize(path, text):
 Add-Type -AssemblyName System.Speech
 $cfg = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono)
 $s=[System.Speech.Synthesis.SpeechSynthesizer]::new()
-$s.SelectVoice('Microsoft Zira Desktop')
+[Console]::InputEncoding=[Text.Encoding]::UTF8
+$s.SelectVoice($env:LOWGEAR_TEST_VOICE)
 $s.Rate=-1
 $s.SetOutputToWaveFile($env:LOWGEAR_WAV,$cfg)
 $s.Speak($env:LOWGEAR_PHRASE)
 $s.Dispose()
 """
     subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",command],
-                   env=dict(os.environ,LOWGEAR_WAV=str(path),LOWGEAR_PHRASE=text),check=True,timeout=20)
+                   env=dict(os.environ,LOWGEAR_WAV=str(path),LOWGEAR_PHRASE=text,
+                            LOWGEAR_TEST_VOICE="Microsoft Zira Desktop" if text.isascii() else "Microsoft Huihui Desktop"),
+                   check=True,timeout=20)
 
 
 class Stream:
@@ -79,6 +82,7 @@ def main():
     parser.add_argument("--base", default="http://127.0.0.1:18086/v1")
     parser.add_argument("--model",default="local")
     parser.add_argument("--gguf")
+    parser.add_argument("--language",choices=("en","zh"),default="en")
     args = parser.parse_args()
     if urlsplit(args.base).hostname != "127.0.0.1":
         raise ValueError("This test uses loopback only.")
@@ -93,7 +97,9 @@ def main():
 
     with ExitStack() as stack:
         tmp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        synthesize(tmp/"request.wav","Copy the code from the first window to the second window.")
+        phrase = ("把第一个窗口里的数字复制到第二个窗口。" if args.language=="zh" else
+                  "Copy the code from the first window to the second window.")
+        synthesize(tmp/"request.wav",phrase)
         first = stack.enter_context(launch(r"""
 Add-Type -AssemblyName System.Windows.Forms
 $f=New-Object System.Windows.Forms.Form
@@ -149,12 +155,13 @@ $null=$win.ShowDialog()
         stack.callback(stream.wav.close)
         reply = Reply(tmp/"response.wav")
         task = LocalVoiceSession(backend=workspace,provider=planner,mode="background",controls=SessionControls(),
-            mic=stream,speaker=reply,lang="en",stop_requested=lambda:False,confirm=confirm,
+            mic=stream,speaker=reply,lang=args.language,stop_requested=lambda:False,confirm=confirm,
             on_event=event,on_observation=lambda obs:None,out_dir=tmp/"reports")
         start = time.perf_counter()
         status = task.run(max_seconds=65,max_turns=1)
         assert status == "completed" and task.last_result.status=="finished"
-        assert "verified" in task.last_result.summary.lower(), task.last_result.summary
+        marker = "核对一致" if args.language=="zh" else "verified"
+        assert marker in task.last_result.summary.lower(), task.last_result.summary
         assert any(e["type"]=="partial" for e in events)
         assert approvals==[True] and source.GetValuePattern().Value==target.GetValuePattern().Value==code
         with wave.open(str(reply.path),"rb") as output:

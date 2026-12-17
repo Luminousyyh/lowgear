@@ -31,7 +31,11 @@ def _system_command() -> list[str] | None:
             "-Command",
             "Add-Type -AssemblyName System.Speech; "
             "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-            "[Console]::InputEncoding=[Text.Encoding]::UTF8; $s.Speak([Console]::In.ReadToEnd())",
+            "[Console]::InputEncoding=[Text.Encoding]::UTF8; $text=[Console]::In.ReadToEnd(); "
+            "$lang=if($text -match '[\\u4e00-\\u9fff]'){'zh'}else{'en'}; "
+            "$match=$s.GetInstalledVoices() | Where-Object { $_.Enabled -and "
+            "$_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $lang } | Select-Object -First 1; "
+            "if($match){ $s.SelectVoice($match.VoiceInfo.Name) }; $s.Speak($text)",
         ]
     if sys.platform == "darwin":
         return ["say", "--"]

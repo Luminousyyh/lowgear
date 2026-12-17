@@ -1,6 +1,7 @@
 """Optional text-only planner for Windows controls, including local chat models."""
 
 import json
+import re
 
 from ..actions import parse_action
 from ..errors import ActionError, ProviderError
@@ -94,6 +95,8 @@ class ControlPlanner:
                 else:
                     action = parse_action(raw)
                 if action.kind == "finish" and receipt:
+                    if re.search("[\u4e00-\u9fff]",observation.goal):
+                        receipt = "已复制到目标窗口，读回核对一致。"
                     return parse_action({"action":"finish","summary":receipt})
                 if action.kind not in {"invoke","toggle","select","set_value","finish"}:
                     raise ActionError("Use only a listed element action or finish.")

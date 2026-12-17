@@ -46,4 +46,6 @@ python -m pip install -e ".[full,local-voice]"
 python tools/voice_acceptance.py --gguf "$env:LOCALAPPDATA\Lowgear\models\qwen2.5-1.5b-instruct-q4_k_m.gguf"
 ```
 
-Three consecutive runs on the development Windows machine produced correct random six-digit transfers. Speech endpoint times were 4.86, 4.89 and 4.87 seconds from start of playback. Verified turn times were 14.81, 12.97 and 12.97 seconds, excluding reply synthesis. A separate test also drove the same task through the panel with automated approval and synthetic audio. These results cover one controlled task. Natural voices, microphones, paid cloud voice service, remote desktop input, and arbitrary third-party apps need separate evaluation.
+For Mandarin, install the Chinese pack and Microsoft Huihui Desktop and add `--language zh` to the acceptance command.
+
+Three consecutive English runs on the development Windows machine produced correct random six-digit transfers. Speech endpoint times were 4.86, 4.89 and 4.87 seconds from start of playback. Verified turn times were 14.81, 12.97 and 12.97 seconds, excluding reply synthesis. A separate test also drove the same task through the panel with automated approval and synthetic audio. These results cover one controlled task. Natural voices, microphones, paid cloud voice service, remote desktop input, and arbitrary third-party apps need separate evaluation.

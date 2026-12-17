@@ -387,7 +387,7 @@ class Pocket:
                 self.choose()
                 return
             if self.mode.get() not in {"dry-run","background"} or (request=="realtime" and self.d.speech_lang.get()=="cloud"):
-                self.message = self.t("Controls only needs Preview or Background and local speech.",
+                self.message = self.t("Controls only needs Preview or Agent cursor and local speech.",
                                       "纯控件模式支持预览、后台和本地语音。")
                 return
         if self.mode.get()=="guide" and len(self.d.selection)>1:
@@ -586,6 +586,8 @@ class Pocket:
                     self.review.configure(state="disabled")
                     self.review.pack(fill="x", pady=4)
                     sub = proposal.reason or t("Review the text before approving.", "请在确认之前核对内容。")
+                    if self.zh and sub.startswith("Copy the visible value of "):
+                        sub = "请检查来源和目标窗口，并核对将要复制的内容。"
                 self.gate.pack(fill="x", pady=(8, 0))
                 if self.folded:
                     self.fold()
