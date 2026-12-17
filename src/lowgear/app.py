@@ -1,0 +1,806 @@
+"""The Lowgear control desk: a small Tkinter window around the same safe loop.
+
+Nothing in this module runs until ``run_app()`` is called, so the CLI, tests,
+and the offline demo never need a display. Tk is used from the standard library;
+Pillow's ImageTk is imported only when the window opens.
+"""
+
+from __future__ import annotations
+
+import json
+import queue
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+
+from .errors import LowgearError
+from .hotkeys import EmergencyHotkey
+from .loop import run_task
+from .providers.openai_compatible import OpenAICompatibleProvider
+from .voice import capture_voice_goal
+
+PAPER = "#f3eee3"
+CARD = "#fbf8f1"
+INK = "#1f211d"
+INK_SOFT = "#35372f"
+MUTED = "#6e675b"
+LINE = "#d8cebc"
+LINE_STRONG = "#c7baa4"
+AMBER = "#c47822"
+AMBER_BRIGHT = "#e09a45"
+AMBER_SOFT = "#f3e2c9"
+GREEN = "#2f6b4f"
+GREEN_SOFT = "#dfecdf"
+RED = "#9e4034"
+RED_SOFT = "#f2dcd7"
+BLUE_SOFT = "#dde7ee"
+BLUE = "#3d5a70"
+
+_STATUS_STYLES = {
+    "idle": (CARD, MUTED),
+    "running": (AMBER_SOFT, "#8a4d10"),
+    "awaiting": (AMBER_BRIGHT, INK),
+    "ok": (GREEN_SOFT, GREEN),
+    "info": (BLUE_SOFT, BLUE),
+    "error": (RED_SOFT, RED),
+}
+
+
+def _action_title(data: dict[str, Any]) -> str:
+    kind = str(data.get("action", "action"))
+    if "x" in data and "y" in data:
+        return f"{kind} at ({data['x']}, {data['y']})"
+    if kind == "type":
+        return "Type text" if not data.get("text_redacted") else "Type text (redacted)"
+    if kind == "key":
+        return f"Press {data.get('keys')}"
+    if kind == "drag":
+        return "Drag"
+    if kind == "scroll":
+        return f"Scroll {data.get('direction')}"
+    if kind == "wait":
+        return f"Wait {data.get('seconds')}s"
+    if kind == "finish":
+        return "Finish the run"
+    return kind
+
+
+class LowgearApp:
+    def __init__(self, root, tk, image_tk, initial_goal: str = "") -> None:
+        self.root = root
+        self.tk = tk
+        self.image_tk = image_tk
+        self.sans = "Segoe UI" if sys.platform.startswith("win") else "Helvetica"
+        self.display = "Palatino Linotype" if sys.platform.startswith("win") else "Georgia"
+        self.mono = "Consolas" if sys.platform.startswith("win") else "Courier New"
+
+        self.queue: "queue.Queue[tuple]" = queue.Queue()
+        self.stop_event = threading.Event()
+        self.worker: threading.Thread | None = None
+        self.running = False
+        self.voice_busy = False
+        self.confirm_holder: dict[str, Any] | None = None
+        self.current_step = 0
+        self.current_image: Image.Image | None = None
+        self.preview_photo = None
+        self.last_report: Path | None = None
+
+        self.goal_var = tk.StringVar(value=initial_goal)
+        self.status_var = tk.StringVar(value="Idle")
+        self.step_var = tk.StringVar(value="No proposal yet")
+        self.title_var = tk.StringVar(value="Ready when you are")
+        self.why_var = tk.StringVar(value="Enter a goal, then choose Dry run or Go live.")
+        self.policy_var = tk.StringVar(value="")
+        self.preview_caption = tk.StringVar(value="No frame yet. A dry run or live run shows the model's view here.")
+        self.mode_var = tk.StringVar(value="all")
+        self.model_var = tk.StringVar(value=self._model_hint())
+
+        root.title("Lowgear Control Desk")
+        root.configure(bg=PAPER)
+        root.geometry("1160x820")
+        root.minsize(980, 700)
+        root.protocol("WM_DELETE_WINDOW", self._on_close)
+
+        self._build()
+        self.hotkey: EmergencyHotkey | None = None
+        try:
+            self.hotkey = EmergencyHotkey(lambda: self.queue.put(("hotkey_stop",)))
+            self.hotkey.start()
+        except Exception as exc:
+            self._log(f"Double-Esc hotkey unavailable: {exc}")
+        self._log("Ready. Double-tap Esc anywhere to stop a live run.")
+        root.after(70, self._poll)
+
+    def _model_hint(self) -> str:
+        import os
+
+        model = os.environ.get("LOWGEAR_MODEL", "").strip()
+        return f"Model: {model}" if model else "Model: set LOWGEAR_MODEL as described in docs/providers.md"
+
+    # ---------- styling helpers ----------
+
+    def _font(self, family: str, size: int, weight: str = "normal") -> tuple:
+        return (family, size, weight)
+
+    def _button(self, parent, text: str, command, kind: str = "outline", **kwargs):
+        tk = self.tk
+        styles = {
+            "dark": dict(bg=INK, fg="#f8f2e6", activebackground="#33362d", activeforeground="#f8f2e6", disabledforeground="#7d8074"),
+            "amber": dict(bg=AMBER_BRIGHT, fg=INK, activebackground="#eeab5c", activeforeground=INK, disabledforeground="#9a8a70"),
+            "danger": dict(bg=RED, fg="#ffffff", activebackground="#7d322a", activeforeground="#ffffff", disabledforeground="#c9a49e"),
+            "outline": dict(
+                bg=CARD,
+                fg=INK,
+                activebackground="#efe7d8",
+                activeforeground=INK,
+                highlightbackground=LINE_STRONG,
+                highlightthickness=1,
+                disabledforeground="#b1a794",
+            ),
+        }
+        style = styles.get(kind, styles["outline"])
+        return tk.Button(
+            parent,
+            text=text,
+            command=command,
+            relief="flat",
+            bd=0,
+            highlightthickness=style.get("highlightthickness", 0),
+            highlightbackground=style.get("highlightbackground", parent.cget("bg")),
+            bg=style["bg"],
+            fg=style["fg"],
+            activebackground=style["activebackground"],
+            activeforeground=style["activeforeground"],
+            disabledforeground=style["disabledforeground"],
+            font=self._font(self.sans, 10, "bold"),
+            padx=14,
+            pady=8,
+            cursor="hand2",
+            **kwargs,
+        )
+
+    def _card(self, parent) -> Any:
+        tk = self.tk
+        return tk.Frame(parent, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+
+    # ---------- layout ----------
+
+    def _build(self) -> None:
+        tk = self.tk
+        root = self.root
+        root.grid_rowconfigure(1, weight=1)
+        root.grid_columnconfigure(0, weight=1)
+
+        header = tk.Frame(root, bg=INK, padx=20, pady=12)
+        header.grid(row=0, column=0, sticky="ew")
+        header.grid_columnconfigure(1, weight=1)
+
+        mark = tk.Canvas(header, width=30, height=30, bg=INK, highlightthickness=0)
+        mark.grid(row=0, column=0, rowspan=2, padx=(0, 10))
+        mark.create_rectangle(3, 3, 27, 27, fill="#f4eee1", outline="")
+        mark.create_line(10, 8, 10, 22, fill=INK, width=2)
+        mark.create_line(20, 8, 20, 22, fill=INK, width=2)
+        mark.create_line(10, 15, 20, 15, fill=INK, width=2)
+        mark.create_oval(17, 6, 23, 12, fill=AMBER, outline="")
+        tk.Label(header, text="lowgear", bg=INK, fg="#f4eee1", font=self._font(self.sans, 17, "bold")).grid(row=0, column=1, sticky="w")
+        tk.Label(header, text="CONTROL DESK", bg=INK, fg="#b8af9f", font=self._font(self.mono, 8, "bold")).grid(row=1, column=1, sticky="w")
+
+        self.status_label = tk.Label(
+            header,
+            textvariable=self.status_var,
+            bg=CARD,
+            fg=MUTED,
+            font=self._font(self.sans, 9, "bold"),
+            padx=12,
+            pady=5,
+        )
+        self.status_label.grid(row=0, column=2, rowspan=2, padx=(0, 12))
+
+        self.stop_button = self._button(header, "STOP  ·  double Esc", self.emergency_stop, "danger")
+        self.stop_button.grid(row=0, column=3, rowspan=2)
+        self.stop_button.configure(state="disabled")
+
+        main = tk.Frame(root, bg=PAPER, padx=16, pady=14)
+        main.grid(row=1, column=0, sticky="nsew")
+        main.grid_rowconfigure(0, weight=1)
+        main.grid_columnconfigure(0, weight=3, uniform="cols")
+        main.grid_columnconfigure(1, weight=2, uniform="cols")
+
+        left = tk.Frame(main, bg=PAPER)
+        left.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        left.grid_columnconfigure(0, weight=1)
+        left.grid_rowconfigure(1, weight=1)
+        left.grid_rowconfigure(2, weight=0)
+        right = tk.Frame(main, bg=PAPER)
+        right.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        right.grid_columnconfigure(0, weight=1)
+        right.grid_rowconfigure(0, weight=1)
+
+        # Goal card
+        goal_card = self._card(left)
+        goal_card.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        goal_inner = tk.Frame(goal_card, bg=CARD, padx=15, pady=12)
+        goal_inner.pack(fill="x")
+        tk.Label(goal_inner, text="GOAL", bg=CARD, fg=MUTED, font=self._font(self.mono, 8, "bold")).pack(anchor="w")
+        entry_row = tk.Frame(goal_inner, bg=CARD)
+        entry_row.pack(fill="x", pady=(4, 9))
+        self.goal_entry = tk.Entry(
+            entry_row,
+            textvariable=self.goal_var,
+            bg="#fffdf8",
+            fg=INK,
+            insertbackground=INK,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=LINE,
+            highlightcolor=AMBER,
+            font=self._font(self.sans, 12),
+        )
+        self.goal_entry.pack(side="left", fill="x", expand=True, ipady=7)
+        self.speak_button = self._button(entry_row, "Speak goal", self.voice_goal, "outline")
+        self.speak_button.pack(side="left", padx=(8, 0))
+
+        controls = tk.Frame(goal_inner, bg=CARD)
+        controls.pack(fill="x")
+        self.dry_button = self._button(controls, "Dry run", lambda: self.start_run(False), "outline")
+        self.dry_button.pack(side="left")
+        self.live_button = self._button(controls, "Go live", lambda: self.start_run(True), "dark")
+        self.live_button.pack(side="left", padx=(8, 0))
+        tk.Label(controls, text="Confirm:", bg=CARD, fg=MUTED, font=self._font(self.sans, 9)).pack(side="left", padx=(16, 4))
+        mode_menu = tk.OptionMenu(controls, self.mode_var, "all", "risky", "none")
+        mode_menu.configure(
+            bg=CARD,
+            fg=INK,
+            activebackground="#efe7d8",
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=LINE_STRONG,
+            font=self._font(self.sans, 9, "bold"),
+            padx=6,
+            pady=3,
+            cursor="hand2",
+        )
+        mode_menu["menu"].configure(bg=CARD, fg=INK, activebackground=AMBER_SOFT, font=self._font(self.sans, 9))
+        mode_menu.pack(side="left")
+        tk.Label(
+            goal_inner,
+            text="Dry run proposes one step and sends no input. Go live asks before acting, using the Confirm mode. Voice goals use an OpenAI-compatible speech-to-text endpoint.",
+            bg=CARD,
+            fg=MUTED,
+            font=self._font(self.sans, 8),
+            justify="left",
+            wraplength=580,
+        ).pack(anchor="w", pady=(8, 0))
+
+        # Preview card
+        preview_card = self._card(left)
+        preview_card.grid(row=1, column=0, sticky="nsew", pady=(0, 12))
+        preview_inner = tk.Frame(preview_card, bg=CARD, padx=12, pady=10)
+        preview_inner.pack(fill="both", expand=True)
+        head = tk.Frame(preview_inner, bg=CARD)
+        head.pack(fill="x", pady=(0, 6))
+        tk.Label(head, text="SCREEN PREVIEW", bg=CARD, fg=MUTED, font=self._font(self.mono, 8, "bold")).pack(side="left")
+        tk.Label(head, textvariable=self.preview_caption, bg=CARD, fg=MUTED, font=self._font(self.sans, 8)).pack(side="right")
+        self.canvas = tk.Canvas(preview_inner, bg="#ded5c5", highlightthickness=0, height=300)
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Configure>", lambda _event: self._render_preview())
+
+        # Log card
+        log_card = self._card(left)
+        log_card.grid(row=2, column=0, sticky="ew")
+        log_inner = tk.Frame(log_card, bg=CARD, padx=12, pady=8)
+        log_inner.pack(fill="x")
+        tk.Label(log_inner, text="RUN LOG", bg=CARD, fg=MUTED, font=self._font(self.mono, 8, "bold")).pack(anchor="w", pady=(0, 3))
+        self.log_text = tk.Text(
+            log_inner,
+            height=7,
+            bg=CARD,
+            fg=INK_SOFT,
+            relief="flat",
+            font=self._font(self.mono, 8),
+            wrap="word",
+            state="disabled",
+            padx=2,
+            pady=2,
+            highlightthickness=0,
+        )
+        self.log_text.pack(fill="x")
+
+        # Proposal card
+        proposal_card = self._card(right)
+        proposal_card.grid(row=0, column=0, sticky="nsew")
+        pin = tk.Frame(proposal_card, bg=CARD, padx=17, pady=15)
+        pin.pack(fill="both", expand=True)
+        top = tk.Frame(pin, bg=CARD)
+        top.pack(fill="x")
+        tk.Label(top, text="PROPOSAL", bg=CARD, fg=MUTED, font=self._font(self.mono, 8, "bold")).pack(side="left")
+        tk.Label(top, textvariable=self.step_var, bg=CARD, fg=MUTED, font=self._font(self.mono, 8)).pack(side="right")
+        tk.Label(
+            pin,
+            textvariable=self.title_var,
+            bg=CARD,
+            fg=INK,
+            font=self._font(self.display, 19, "bold"),
+            justify="left",
+            anchor="w",
+            wraplength=370,
+        ).pack(fill="x", pady=(9, 4))
+        tk.Label(
+            pin,
+            textvariable=self.why_var,
+            bg=CARD,
+            fg=MUTED,
+            font=self._font(self.sans, 10),
+            justify="left",
+            anchor="w",
+            wraplength=370,
+        ).pack(fill="x", pady=(0, 10))
+        self.json_text = tk.Text(
+            pin,
+            height=7,
+            bg=INK,
+            fg="#e9d7b8",
+            insertbackground="#e9d7b8",
+            relief="flat",
+            font=self._font(self.mono, 9),
+            wrap="word",
+            state="disabled",
+            padx=10,
+            pady=8,
+            highlightthickness=0,
+        )
+        self.json_text.pack(fill="x")
+        tk.Label(
+            pin,
+            textvariable=self.policy_var,
+            bg=CARD,
+            fg=AMBER,
+            font=self._font(self.sans, 9, "bold"),
+            justify="left",
+            anchor="w",
+            wraplength=370,
+        ).pack(fill="x", pady=(10, 8))
+        button_row = tk.Frame(pin, bg=CARD)
+        button_row.pack(fill="x")
+        self.approve_button = self._button(button_row, "Approve & act", self.approve, "amber")
+        self.approve_button.pack(side="left")
+        self.decline_button = self._button(button_row, "Decline", self.decline, "outline")
+        self.decline_button.pack(side="left", padx=(8, 0))
+        self.approve_button.configure(state="disabled")
+        self.decline_button.configure(state="disabled")
+
+        tk.Frame(pin, bg=LINE, height=1).pack(fill="x", pady=(16, 12))
+        report_row = tk.Frame(pin, bg=CARD)
+        report_row.pack(fill="x")
+        self.report_button = self._button(report_row, "Open last report", self.open_report, "outline")
+        self.report_button.pack(side="left")
+        self.report_button.configure(state="disabled")
+        tk.Label(
+            pin,
+            text="Not a sandbox. A click on Delete looks like any other click. Keep sensitive windows out of the task and read docs/safety.md before a live run.",
+            bg=CARD,
+            fg=MUTED,
+            font=self._font(self.sans, 8),
+            justify="left",
+            wraplength=370,
+        ).pack(fill="x", side="bottom", pady=(12, 0))
+
+        tk.Label(
+            root,
+            textvariable=self.model_var,
+            bg=PAPER,
+            fg=MUTED,
+            font=self._font(self.mono, 8),
+            anchor="w",
+            padx=18,
+            pady=4,
+        ).grid(row=2, column=0, sticky="ew")
+
+    # ---------- UI state helpers ----------
+
+    def _set_status(self, text: str, kind: str = "idle") -> None:
+        self.status_var.set(text)
+        bg, fg = _STATUS_STYLES.get(kind, _STATUS_STYLES["idle"])
+        self.status_label.configure(bg=bg, fg=fg)
+
+    def _log(self, text: str) -> None:
+        stamp = time.strftime("%H:%M:%S")
+        self.log_text.configure(state="normal")
+        self.log_text.insert("end", f"{stamp}  {text}\n")
+        self.log_text.see("end")
+        self.log_text.configure(state="disabled")
+
+    def _clear_log(self) -> None:
+        self.log_text.configure(state="normal")
+        self.log_text.delete("1.0", "end")
+        self.log_text.configure(state="disabled")
+
+    def _set_json(self, text: str) -> None:
+        self.json_text.configure(state="normal")
+        self.json_text.delete("1.0", "end")
+        self.json_text.insert("1.0", text)
+        self.json_text.configure(state="disabled")
+
+    def _set_proposal(self, step: str, title: str, why: str, payload: str, policy: str = "") -> None:
+        self.step_var.set(step)
+        self.title_var.set(title)
+        self.why_var.set(why)
+        self._set_json(payload)
+        self.policy_var.set(policy)
+
+    def _set_running(self, running: bool) -> None:
+        self.running = running
+        state = "disabled" if running else "normal"
+        self.dry_button.configure(state=state)
+        self.live_button.configure(state=state)
+        self.goal_entry.configure(state=state)
+        self.speak_button.configure(state="disabled" if running or self.voice_busy else "normal")
+        self.stop_button.configure(state="normal" if running else "disabled")
+        if running:
+            self.approve_button.configure(state="disabled")
+            self.decline_button.configure(state="disabled")
+            self.report_button.configure(state="disabled")
+        else:
+            self.stop_button.configure(state="disabled")
+
+    # ---------- preview ----------
+
+    def _render_preview(self) -> None:
+        canvas = self.canvas
+        try:
+            width = max(1, canvas.winfo_width())
+            height = max(1, canvas.winfo_height())
+        except Exception:
+            return
+        canvas.delete("all")
+        if self.current_image is None:
+            canvas.create_rectangle(12, 12, width - 12, height - 12, outline="#c9bba5", dash=(4, 4))
+            canvas.create_text(
+                width // 2,
+                height // 2 - 8,
+                text="Nothing observed yet",
+                fill="#7c7465",
+                font=self._font(self.display, 15, "bold"),
+            )
+            canvas.create_text(
+                width // 2,
+                height // 2 + 16,
+                text="Start a dry run or a live run to see the annotated screen.",
+                fill="#8d8575",
+                font=self._font(self.sans, 9),
+            )
+            return
+        try:
+            image = self.current_image.copy()
+            image.thumbnail((max(1, width - 16), max(1, height - 16)), Image.Resampling.LANCZOS)
+            self.preview_photo = self.image_tk.PhotoImage(image)
+            canvas.create_image(width // 2, height // 2, image=self.preview_photo, anchor="center")
+            canvas.create_rectangle(
+                width // 2 - image.width // 2,
+                height // 2 - image.height // 2,
+                width // 2 + image.width // 2,
+                height // 2 + image.height // 2,
+                outline="#b9ab95",
+            )
+        except Exception:
+            canvas.create_text(width // 2, height // 2, text="Preview unavailable", fill=MUTED, font=self._font(self.sans, 10))
+
+    def _show_frame(self, image: Image.Image) -> None:
+        self.current_image = image
+        self.preview_caption.set(f"Step {self.current_step} · {image.width} × {image.height} · in memory only")
+        self._render_preview()
+
+    # ---------- run control ----------
+
+    def start_run(self, live: bool) -> None:
+        if self.running:
+            return
+        goal = self.goal_var.get().strip()
+        if not goal:
+            self._set_status("Add a goal", "error")
+            self._log("Enter a goal first, or use Speak goal.")
+            return
+        try:
+            provider = OpenAICompatibleProvider.from_env()
+        except LowgearError as exc:
+            self._set_status("Needs model configuration", "error")
+            self._log(str(exc))
+            return
+
+        self.stop_event = threading.Event()
+        self.confirm_holder = None
+        self.current_image = None
+        self.current_step = 0
+        self.last_report = None
+        self._clear_log()
+        self._set_proposal(
+            "running",
+            "Looking at the screen…" if live else "Planning the first step…",
+            "A screenshot is being captured and sent to the model.",
+            "{}",
+            "",
+        )
+        self.preview_caption.set("Waiting for the first frame…")
+        self._render_preview()
+        self._set_running(True)
+        self._set_status("Running" if live else "Dry run", "running")
+        self._log(("Live run" if live else "Dry run") + f" · confirm={self.mode_var.get()} · model={provider.model}")
+        if live:
+            self._log("Double-tap Esc anywhere, or press STOP, to stop before the next action.")
+        self.worker = threading.Thread(
+            target=self._worker,
+            args=(goal, live, self.mode_var.get(), provider),
+            daemon=True,
+        )
+        self.worker.start()
+
+    def _worker(self, goal: str, live: bool, mode: str, provider: OpenAICompatibleProvider) -> None:
+        try:
+            from .backends import load_desktop_backend
+
+            result = run_task(
+                goal=goal,
+                backend=load_desktop_backend(),
+                provider=provider,
+                model=provider.model,
+                live=live,
+                confirm_mode=mode,
+                max_steps=15,
+                out_dir="runs",
+                confirm=self._confirm if live else None,
+                on_event=lambda event: self.queue.put(("event", event)),
+                on_observation=lambda obs: self.queue.put(("frame", obs.image.copy(), obs.image_size)),
+                stop_requested=self.stop_event.is_set,
+            )
+            self.queue.put(("finished", result, live))
+        except Exception as exc:
+            self.queue.put(("failed", str(exc)))
+
+    def _confirm(self, action, reason: str) -> bool:
+        holder: dict[str, Any] = {"event": threading.Event(), "approved": False}
+        self.confirm_holder = holder
+        self.queue.put(("asking", reason))
+        while not holder["event"].wait(0.1):
+            if self.stop_event.is_set():
+                holder["approved"] = False
+                holder["event"].set()
+                break
+        return bool(holder["approved"])
+
+    def approve(self) -> None:
+        holder = self.confirm_holder
+        if holder is None or holder["event"].is_set():
+            return
+        holder["approved"] = True
+        holder["event"].set()
+        self.confirm_holder = None
+        self.approve_button.configure(state="disabled")
+        self.decline_button.configure(state="disabled")
+        self.policy_var.set("Approved. Executing this step.")
+        self._set_status("Running", "running")
+        self._log("Approved the step.")
+
+    def decline(self) -> None:
+        holder = self.confirm_holder
+        if holder is None or holder["event"].is_set():
+            return
+        holder["approved"] = False
+        holder["event"].set()
+        self.confirm_holder = None
+        self.approve_button.configure(state="disabled")
+        self.decline_button.configure(state="disabled")
+        self.policy_var.set("Declined. No input was sent.")
+        self._set_status("Declining", "error")
+        self._log("Declined the step.")
+
+    def emergency_stop(self) -> None:
+        if not self.running:
+            self._log("Nothing is running.")
+            return
+        self.stop_event.set()
+        holder = self.confirm_holder
+        if holder is not None and not holder["event"].is_set():
+            holder["approved"] = False
+            holder["event"].set()
+        self.confirm_holder = None
+        self.approve_button.configure(state="disabled")
+        self.decline_button.configure(state="disabled")
+        self.stop_button.configure(state="disabled")
+        self._set_status("Stopping…", "error")
+        self.policy_var.set("Stop requested. No further action will be sent.")
+        self._log("STOP requested. If a model request is in flight, Lowgear stops as soon as it returns; Ctrl+C in the terminal remains the hard interrupt.")
+
+    def _voice_done(self, text: str) -> None:
+        self.voice_busy = False
+        if not self.running:
+            self.speak_button.configure(state="normal")
+        self.goal_var.set(text)
+        self._log(f"Voice goal: {text}")
+        self._set_status("Goal ready", "idle")
+
+    def voice_goal(self) -> None:
+        if self.running or self.voice_busy:
+            return
+        self.voice_busy = True
+        self.speak_button.configure(state="disabled")
+        self._set_status("Listening…", "running")
+        self._log("Recording 5 seconds from the microphone. Speak your goal now.")
+        threading.Thread(target=self._voice_worker, daemon=True).start()
+
+    def _voice_worker(self) -> None:
+        try:
+            text = capture_voice_goal(5.0)
+            self.queue.put(("voice_ok", text))
+        except Exception as exc:
+            self.queue.put(("voice_failed", str(exc)))
+
+    def open_report(self) -> None:
+        if self.last_report and self.last_report.is_file():
+            webbrowser.open(self.last_report.resolve().as_uri())
+        else:
+            self._log("No report is available yet.")
+
+    def _on_close(self) -> None:
+        self.stop_event.set()
+        holder = self.confirm_holder
+        if holder is not None and not holder["event"].is_set():
+            holder["approved"] = False
+            holder["event"].set()
+        if self.hotkey is not None:
+            self.hotkey.stop()
+        self.root.destroy()
+
+    # ---------- event pump ----------
+
+    def _poll(self) -> None:
+        try:
+            while True:
+                item = self.queue.get_nowait()
+                self._handle(item)
+        except queue.Empty:
+            pass
+        except Exception as exc:  # keep the window alive even if a handler fails
+            self._log(f"UI error: {exc}")
+        try:
+            self.root.after(70, self._poll)
+        except Exception:
+            pass
+
+    def _handle(self, item: tuple) -> None:
+        tag = item[0]
+        if tag == "event":
+            self._handle_event(item[1])
+        elif tag == "frame":
+            self._show_frame(item[1])
+        elif tag == "asking":
+            self._handle_asking(item[1])
+        elif tag == "finished":
+            self._handle_finished(item[1], item[2])
+        elif tag == "failed":
+            self._handle_failed(item[1])
+        elif tag == "hotkey_stop":
+            self.emergency_stop()
+        elif tag == "voice_ok":
+            self._voice_done(item[1])
+        elif tag == "voice_failed":
+            self.voice_busy = False
+            if not self.running:
+                self.speak_button.configure(state="normal")
+            self._log("Voice input failed: " + item[1])
+            self._set_status("Voice unavailable", "error")
+
+    def _handle_event(self, event: dict[str, Any]) -> None:
+        kind = event.get("type")
+        step = event.get("step")
+        if kind == "observation":
+            self.current_step = int(step or 0)
+            self._log(f"Step {step}: observed {event.get('image_width')}×{event.get('image_height')} screenshot")
+        elif kind == "action":
+            action = event.get("action") or {}
+            policy = event.get("policy") or {}
+            self.step_var.set(f"step {step}")
+            self.title_var.set(_action_title(action))
+            self.why_var.set("“" + str(action.get("reason") or "No reason given.") + "”")
+            self._set_json(json.dumps(action, indent=2, ensure_ascii=False))
+            decision = policy.get("decision")
+            if decision == "confirm":
+                self.policy_var.set("Policy: needs your approval.")
+            elif decision == "deny":
+                self.policy_var.set("Policy: " + str(policy.get("reason") or "refused."))
+            else:
+                self.policy_var.set("Policy: " + str(policy.get("reason") or "allowed."))
+            self._log(f"Proposed {_action_title(action).lower()}")
+        elif kind == "confirmation":
+            self._log("Approval gate: " + ("approved" if event.get("approved") else "not approved"))
+        elif kind == "result":
+            mark = "OK" if event.get("ok") else "Failed"
+            self._log(f"{mark}: {event.get('output')}")
+        elif kind == "error":
+            self._log("Error: " + str(event.get("message")))
+        elif kind == "run_end":
+            self._log(f"Run ended: {event.get('status')} — {event.get('summary')}")
+
+    def _handle_asking(self, reason: str) -> None:
+        if self.stop_event.is_set() or not self.running:
+            return
+        self.policy_var.set("Waiting for you · " + reason)
+        self.approve_button.configure(state="normal")
+        self.decline_button.configure(state="normal")
+        self._set_status("Awaiting approval", "awaiting")
+        self._log("Waiting for your approval: choose Approve & act or Decline.")
+
+    def _handle_finished(self, result, live: bool) -> None:
+        self.confirm_holder = None
+        self._set_running(False)
+        status = result.status
+        if status == "finished":
+            self._set_status("Goal finished", "ok")
+            self.title_var.set("Goal finished")
+        elif status == "planned":
+            self._set_status("Dry run complete", "info")
+            self.policy_var.set("Proposed only — nothing was executed. Press Go live to act with approval.")
+        elif status == "declined":
+            self._set_status("Declined · stopped", "error")
+        elif status == "interrupted":
+            self._set_status("Stopped", "error")
+        elif status == "max_steps":
+            self._set_status("Step limit reached", "error")
+        else:
+            self._set_status("Run error", "error")
+        self._log(f"Summary: {result.summary}")
+        if result.run_dir:
+            self._log(f"Trace: {result.run_dir / 'trace.jsonl'}")
+        self.last_report = result.report_path
+        if result.report_path:
+            self.report_button.configure(state="normal")
+            self._log(f"Report: {result.report_path}")
+
+    def _handle_failed(self, message: str) -> None:
+        self._set_running(False)
+        self._set_status("Error", "error")
+        self._log("Run could not start: " + message)
+        self.policy_var.set("Run could not start.")
+
+
+def run_app(initial_goal: str = "") -> int:
+    """Open the control desk. Raises ``LowgearError`` if Tk is unavailable."""
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            pass
+    try:
+        import tkinter as tk
+        from PIL import ImageTk
+    except Exception as exc:
+        raise LowgearError(
+            "The control desk needs Tkinter and Pillow's ImageTk. Install a Python "
+            f"build with Tk support. Underlying error: {exc}"
+        ) from exc
+    try:
+        root = tk.Tk()
+    except Exception as exc:
+        raise LowgearError(f"Could not open a window on this display: {exc}") from exc
+    # Layout is authored in pixels; keep Tk from applying a second DPI multiplier.
+    try:
+        root.tk.call("tk", "scaling", 1.0)
+    except Exception:
+        pass
+    app = LowgearApp(root, tk, ImageTk, initial_goal=initial_goal)
+    try:
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        width, height = min(1160, max(900, sw - 80)), min(820, max(680, sh - 100))
+        x, y = max(0, (sw - width) // 2), max(0, (sh - height) // 2 - 20)
+        root.geometry(f"{width}x{height}+{x}+{y}")
+        root.minsize(min(960, width), min(680, height))
+    except Exception:
+        pass
+    root.mainloop()
+    return 0

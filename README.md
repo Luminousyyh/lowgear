@@ -33,13 +33,16 @@ OpenAI-compatible model, and it works through the task **one action at a time**:
 screenshot, propose a single click or keystroke, wait for your approval, carry it out, and write
 down what happened.
 
-It is built for the opposite of a speed race. There is no live video stream, no hidden daemon, and
-no telemetry. A run is a dry run unless you pass `--live`, every live action is confirmed by default,
-and each step ends up in a local trace and a shareable HTML report.
+It is built for the opposite of a speed race. There is no hidden daemon and no telemetry. A run is
+a dry run unless you pass `--live`, every live action is confirmed by default, and each step ends
+up in a local trace and a shareable HTML report. On Windows you can drive it from the terminal or
+from a native **control desk** with a live screen preview, in-window Approve / Decline buttons, a
+one-click STOP, optional spoken goals, and a global **double-tap Esc** emergency stop.
 
-> **v0.1 scope.** Lowgear is a CLI, not a sandbox. It is validated on Windows 10/11, drives the
-> primary display, and talks to models over the OpenAI-compatible `/chat/completions` API. Read
-> [Safety](docs/safety.md) before giving it a live goal.
+> **v0.2 scope.** Lowgear is not a sandbox. It is validated on Windows 10/11, drives the primary
+> display, and talks to models over the OpenAI-compatible `/chat/completions` API. Voice goals use
+> an OpenAI-compatible `/audio/transcriptions` endpoint; there is no continuous audio/video stream.
+> Read [Safety](docs/safety.md) before giving it a live goal.
 
 ## Try it in 30 seconds
 
@@ -54,6 +57,12 @@ lowgear doctor
 `lowgear demo` runs a deterministic note-taking scenario in a **simulated desktop**. It uses no
 network and never moves your real mouse or types on your keyboard. It writes a trace, annotated
 screenshots, and a self-contained report under `runs/`. Open the printed `report.html` in a browser.
+
+Open the desktop control desk (Windows, macOS, Linux with Tk):
+
+```bash
+lowgear app
+```
 
 Prefer a virtual environment?
 
@@ -83,13 +92,35 @@ lowgear run "Open Notepad and type a short reminder to stretch." --live
 
 In live mode the default is `--confirm all`: before every action Lowgear shows the proposed action
 and a one-line reason, and waits for `y`. Pressing Enter, answering `n`, or running without an
-interactive terminal declines the step and ends the run.
+interactive terminal declines the step and ends the run. In a live run, **double-tap Esc anywhere**
+(or press the red STOP button in the control desk) stops before the next action.
+
+Prefer a window to a prompt? Launch the control desk with `lowgear app`:
+
+<p align="center">
+  <img src="assets/control-desk.png" alt="Lowgear Control Desk: goal field, screen preview, proposal card with Approve & act / Decline, STOP button, and run log." width="860">
+</p>
+
+The control desk runs the same loop and writes the same traces and reports. It adds a live preview
+of exactly what the model sees, in-window approval, a one-click STOP, and a **Speak goal** button.
+
+**Voice goal (optional).** Voice input needs a microphone and the optional extra:
+
+```bash
+pip install "lowgear[voice]"
+export LOWGEAR_STT_MODEL="whisper-1"     # or a local speech model on your endpoint
+lowgear run --voice --live
+```
+
+Lowgear records 5 seconds (`--voice-seconds`), sends the WAV to `{LOWGEAR_BASE_URL}/audio/transcriptions`,
+and uses the transcript as the goal. Audio is sent only for that request and is not saved in the
+trace. See [docs/providers.md](docs/providers.md#voice-goals).
 
 <details>
 <summary>What a run looks like</summary>
 
 ```text
-lowgear 0.1.0 · live · model your-vision-model · backend desktop
+lowgear 0.2.0 · live · model your-vision-model · backend desktop
 
 Step 1: observed 1280x800 screenshot
   propose  click at (42, 18)
@@ -118,8 +149,10 @@ Lowgear is deliberately slow because it is touching a real desktop.
   with a modifier. `--confirm none` must be requested explicitly.
 - **Hard refusals stay on.** `ctrl+alt+delete` is refused in every mode, and an action can never
   leave the observed screenshot bounds.
-- **Bounded runs.** 15 steps by default (hard maximum 50), waits capped at 5 seconds, typed text
-  capped at 2,000 characters. `Ctrl+C` stops the next step.
+- **Bounded runs and an emergency stop.** 15 steps by default (hard maximum 50), waits capped at 5
+  seconds, typed text capped at 2,000 characters. `Ctrl+C` interrupts; in a live run, double-tapping
+  Esc anywhere (or STOP in the control desk) stops before the next action. A stop is cooperative: an
+  in-flight model request finishes before Lowgear exits.
 - **Local, opt-in records.** Traces stay in `runs/`. Screenshots are not saved unless you pass
   `--save-screenshots`; typed text is redacted unless you pass `--record-text`. There is no
   telemetry.
@@ -139,10 +172,15 @@ model and read [docs/safety.md](docs/safety.md).
   vLLM, or your own gateway. No provider SDK; just `urllib`.
 - **Two ways to watch it think.** Dry runs without input, then live runs with an approval gate that
   shows the model's reason for each step.
+- **A native control desk.** A Tkinter window with the model's annotated view, in-window approval,
+  one-click STOP, run log, and report launcher. It uses the same loop, policy, and trace as the CLI.
+- **Voice goals and a global emergency stop.** Record a short spoken goal through an
+  OpenAI-compatible speech-to-text endpoint, and double-tap Esc anywhere to stop a live run.
 - **Traces you can read.** JSONL events plus a self-contained HTML report with annotated
   screenshots, policy decisions, confirmations, and results.
-- **A small core.** Standard library CLI and HTTP, Pillow for pixels, PyAutoGUI for input, and
-  `pyperclip` for Unicode typing. Every module is meant to be read in one sitting.
+- **A small core.** Standard library CLI and HTTP, Pillow for pixels, PyAutoGUI for input,
+  `pyperclip` for Unicode typing, `pynput` for the global hotkey, and Tkinter for the window. Every
+  module is meant to be read in one sitting.
 
 ## Install
 
@@ -158,6 +196,13 @@ pipx install "git+https://github.com/Luminousyyh/lowgear.git"
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install "git+https://github.com/Luminousyyh/lowgear.git"
+```
+
+**With voice support:**
+
+```bash
+pipx install "lowgear[voice] @ git+https://github.com/Luminousyyh/lowgear.git"
+# or, in a virtual environment: pip install "lowgear[voice] @ git+https://github.com/Luminousyyh/lowgear.git"
 ```
 
 **From a clone (for development):**
@@ -208,9 +253,11 @@ troubleshooting.
 ## Commands
 
 ```text
-lowgear run GOAL [--live] [--confirm all|risky|none] [--model NAME] [--base-url URL]
-                 [--max-steps N] [--max-width PX] [--out DIR]
+lowgear run [GOAL] [--live] [--confirm all|risky|none] [--model NAME] [--base-url URL]
+                 [--max-steps N] [--max-width PX] [--out DIR] [--no-hotkey]
+                 [--voice] [--voice-seconds S] [--stt-model NAME]
                  [--save-screenshots] [--record-text]
+lowgear app [--goal GOAL]
 lowgear demo [--out DIR]
 lowgear report RUN_DIR [--open]
 lowgear doctor
@@ -218,15 +265,20 @@ lowgear doctor
 
 | Command | What it does |
 | --- | --- |
+| `lowgear app` | Open the native control desk: preview, in-window approval, STOP, voice goal, report button. |
 | `lowgear demo` | Runs the offline simulated desktop. No network, no API key, no real input. |
 | `lowgear run GOAL` | Dry run: observe, ask the model for step one, print the proposal. |
-| `lowgear run GOAL --live` | Execute after approval according to `--confirm`. |
+| `lowgear run GOAL --live` | Execute after approval according to `--confirm`; double-tap Esc stops before the next action. |
+| `lowgear run --voice --live` | Record a short spoken goal, transcribe it, then run it. Needs the `voice` extra. |
 | `lowgear report RUN_DIR` | Rebuild `report.html` from `trace.jsonl`. |
-| `lowgear doctor` | Check Python, Pillow, PyAutoGUI, pyperclip, screen capture, model env, and the run directory. It never sends input. |
+| `lowgear doctor` | Check Python, GUI and input libraries, Tkinter, screen capture, model env, and the run directory. It never sends input. |
 
 Useful variations:
 
 ```bash
+# Control desk: preview, Approve / Decline, STOP, optional voice goal.
+lowgear app
+
 # Review only proposals; nothing is executed.
 lowgear run "Summarize the open browser tab" --model your-vision-model
 
@@ -286,6 +338,8 @@ own the record. Read [docs/architecture.md](docs/architecture.md) for the map an
 
 - **Sent to your model endpoint, every step:** the annotated screenshot, your goal, the step
   number, cursor position, and a short summary of the last up-to-four action results.
+- **Sent only when you use `--voice` or Speak goal:** a 5-second WAV clip to
+  `{LOWGEAR_BASE_URL}/audio/transcriptions`. The audio is not saved in the trace.
 - **Never sent:** clipboard contents, files, environment variables, API keys (the key is only sent
   as the `Authorization` header to your configured endpoint), or any telemetry.
 - **Stored locally in `runs/`:** trace events, and only with opt-in flags, annotated screenshots
@@ -299,48 +353,60 @@ out of the task.
 
 | | OpenAI Skydive | Freefall | Lowgear |
 | --- | --- | --- | --- |
-| Shape | Hosted desktop agent in ChatGPT | Open-source macOS voice + screen app | Open-source Windows-first CLI |
-| Interaction | Continuous screen and voice | Streaming screen, voice, menu-bar app | One screenshot, one action, one approval |
-| Models | OpenAI | Many providers and local models | Any OpenAI-compatible vision endpoint |
+| Shape | Hosted desktop agent in ChatGPT | Open-source macOS voice + screen app | Open-source Windows-first CLI + control desk |
+| Interaction | Continuous screen and voice | Streaming screen, voice, menu-bar app | One screenshot, one action, one approval; spoken goal input; double-Esc stop |
+| Models | OpenAI | Many providers and local models | Any OpenAI-compatible vision endpoint and STT endpoint |
 | Best for | Hands-free speed on macOS | A polished macOS desktop companion | Auditable, step-by-step automation and experimentation |
 
-Freefall is a strong choice if you want a native macOS voice agent today. Lowgear explores the
-slower end of the same idea: a small loop you can read, test, and approve at every step. Facts about
-other projects change; check their repositories for current details.
+Freefall is a strong choice if you want a native macOS voice agent with continuous streaming today.
+Lowgear covers the same core (see the screen, control the real mouse and keyboard, speak a goal,
+ask before acting, stop from anywhere) with a different trade-off: one action at a time, a small
+readable loop, and a control desk on Windows. It does **not** yet stream live video/audio to a
+realtime model, run in a pointer-free background mode, or draw guide overlays. Facts about other
+projects change; check their repositories for current details.
 
 ## Platform support
 
-| Platform | Status in v0.1 | Notes |
+| Platform | Status in v0.2 | Notes |
 | --- | --- | --- |
-| Windows 10/11 | Validated | Primary target. Primary display only. |
+| Windows 10/11 | Validated | Primary target. Primary display only. Control desk, voice goal, and double-Esc stop live-tested. |
 | macOS | Code path present, not validated | Needs Accessibility and Screen Recording permissions. |
 | Linux | Code path present, not validated | X11 expected; Wayland input and capture can be restricted. |
+
+The control desk needs Tkinter (included with the standard Windows and macOS Python installers and
+with most desktop Linux Python packages). Voice goals additionally need a microphone and the
+`voice` extra. The test suite never opens a real window, microphone, or keyboard hook.
 
 Python 3.11, 3.12, and 3.13 are supported. The test suite never moves the mouse or keyboard; it uses
 a simulated backend and a fake capture.
 
 ## Limits and roadmap
 
-**Known limits in v0.1**
+**Known limits in v0.2**
 
 - Primary display only; no multi-monitor support.
-- No voice, no continuous streaming, no background mode, no tray app.
+- No continuous realtime video/audio streaming to a model, no spoken replies (TTS), and no
+  continuous conversation. Voice input records a short clip per goal.
+- No pointer-free background mode and no guide-only overlay mode.
 - No password-field awareness or secure-input exclusion.
 - One built-in planner format (OpenAI-compatible vision chat), no native Anthropic or Gemini APIs
   (use an OpenAI-compatible gateway if needed).
 - No replay engine. The report is for inspection, not deterministic re-execution.
-- The confirmation prompt needs a terminal; a decline ends the run rather than asking for an
-  alternative step.
+- The emergency stop is cooperative: an in-flight model request must return before Lowgear stops.
+  A decline ends the run rather than asking for an alternative step.
+- No MCP server yet.
 
 **Roadmap**
 
-- [ ] Global emergency hotkey and a small tray/pause control
+- [ ] Realtime streaming session: live screen frames and audio to a realtime model
+- [ ] Background mode (accessibility elements, no pointer takeover) and guide mode (annotations only)
+- [ ] System tray integration and global push-to-talk key
+- [ ] MCP server so other agents can request a Lowgear plan or run
 - [ ] Policy files with allow/confirm/deny rules
 - [ ] Deterministic replay from a trace and step-level diffing
 - [ ] Multi-monitor capture with explicit display selection
 - [ ] macOS and Linux validation, with permission checks in `doctor`
 - [ ] Optional accessibility-tree observation alongside screenshots
-- [ ] More provider and backend examples
 
 Have a different priority? Open an issue with the task you are trying to do.
 
@@ -355,9 +421,18 @@ local Ollama, LM Studio, or vLLM. `lowgear demo` needs no model at all.
 That is not recommended on a machine you care about. Lowgear is not sandboxed and cannot promise
 that a plausible-looking click is harmless.
 
+**Does it have voice like Freefall or Skydive?**
+It has voice **goals**: `lowgear run --voice` or the control desk's Speak goal records a short clip
+and transcribes it through an OpenAI-compatible `/audio/transcriptions` endpoint. It does not yet
+hold a continuous spoken conversation, stream audio to a realtime model, or speak replies. Those
+are tracked in the roadmap above, alongside realtime video streaming, background mode, and guide
+overlays.
+
 **Why not stream video like Skydive or Freefall?**
-Streaming is faster and harder to audit. Lowgear takes a fresh screenshot after each confirmed
-action, which keeps each decision inspectable, easy to log, and cheap for local models.
+Streaming is faster and harder to audit, and it needs a realtime audio/video model session. Lowgear
+v0.2 takes a fresh screenshot after each confirmed action, which keeps each decision inspectable,
+easy to log, and cheap for local models. A realtime session is the next major milestone, not a
+hidden switch.
 
 **Does it record my screen?**
 Only if you ask. Screenshots exist in memory and are sent to the model endpoint you configured.

@@ -11,6 +11,7 @@ to `{LOWGEAR_BASE_URL}/chat/completions`.
 | `LOWGEAR_MODEL` | none (required for `run`) | Model name passed in the request body. |
 | `LOWGEAR_BASE_URL` | `https://api.openai.com/v1` | Base URL; the code appends `/chat/completions`. |
 | `LOWGEAR_API_KEY` | none | Sent as `Authorization: Bearer ...` when set. Never accepted as a CLI flag. |
+| `LOWGEAR_STT_MODEL` | `whisper-1` | Speech-to-text model for `--voice` / Speak goal; `--stt-model` overrides it. |
 
 `--model` and `--base-url` override the first two for a single run. The API key is read only from
 the environment.
@@ -148,6 +149,38 @@ content, the error message will point at the HTTP status; choose a vision model 
 
 Provider errors are printed without a traceback and never include the API key. A run that fails
 still writes its trace and report so you can see how far it got.
+
+## Voice goals
+
+Voice input is optional and separate from vision planning. Install the extra and make sure a
+microphone is available:
+
+```bash
+pip install "lowgear[voice]"
+lowgear run --voice --voice-seconds 5 --live
+```
+
+The control desk's **Speak goal** button uses the same path. Lowgear records mono 16-bit PCM at
+16 kHz with `sounddevice`, wraps it in a WAV container, and sends a multipart POST to:
+
+```text
+{LOWGEAR_BASE_URL}/audio/transcriptions
+  model = LOWGEAR_STT_MODEL or --stt-model or "whisper-1"
+  file  = goal.wav (audio/wav)
+```
+
+The same `LOWGEAR_API_KEY` is sent as a Bearer token when set. The response must be JSON with a
+non-empty `text` field, for example `{"text": "Open Notepad and type hello"}`. The transcript is
+trimmed and used as the goal; it is printed in the terminal (`Goal from voice: ...`) or placed in
+the control desk's goal field. Audio is not saved in the trace or report.
+
+- Local speech servers work if they expose an OpenAI-compatible `/audio/transcriptions` route
+  (some local servers require a specific model name; set `LOWGEAR_STT_MODEL`).
+- If a server only implements `/chat/completions` (no transcription route), voice returns HTTP 404
+  with a hint. Type the goal or switch to a transcription-capable endpoint.
+- The recording length is 5 seconds by default (`--voice-seconds 1-15` in the CLI; the control
+  desk records 5 seconds). This is a spoken **goal**, not a continuous conversation, and Lowgear
+  does not speak replies.
 
 ## Privacy reminder
 

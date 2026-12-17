@@ -44,6 +44,9 @@ goal + screenshot + recent results
 | `src/lowgear/report.py` | Converts a trace into a self-contained HTML report with inline data and no network requests. |
 | `src/lowgear/doctor.py` | Read-mostly environment checks; never sends input. |
 | `src/lowgear/demo.py` | The offline, deterministic note-taking scenario. |
+| `src/lowgear/app.py` | Tkinter control desk: preview, in-window approval, STOP, voice goal, report launcher. Loaded only by `lowgear app`. |
+| `src/lowgear/hotkeys.py` | Pure double-Esc detector plus the global `pynput` listener; disabled with `--no-hotkey`. |
+| `src/lowgear/voice.py` | Optional microphone recording and multipart speech-to-text via `{base_url}/audio/transcriptions`. |
 
 ## One step, in order
 
@@ -64,12 +67,21 @@ goal + screenshot + recent results
    - `deny`: the refusal is recorded as a failed result, the model sees it in history, and the
      loop continues (bounded by `max_steps`).
    - `confirm`: the CLI callback asks the person. "No", EOF, or a non-interactive stdin ends the
-     run with status `declined`. The step is not executed.
-6. **Act.** `finish` ends the run with the model's summary and never calls the backend.
+     run with status `declined`. The step is not executed. The control desk uses the same callback
+     seam: the worker pauses on a `threading.Event`, the Tk main thread shows Approve / Decline,
+     and the answer is handed back without sharing UI state.
+6. **Stop checks.** `stop_requested` is consulted before capture, before planning, after planning,
+   and before execution. A request from double-Esc or STOP wakes a pending confirmation with "no".
+   If the stop was requested, the status is `interrupted`, not `declined`. Stopping is cooperative:
+   an in-flight provider request is allowed to return before the loop exits.
+7. **Act.** `finish` ends the run with the model's summary and never calls the backend.
    Every other action is passed to `backend.execute(action, geometry)`. Backend failures are
    recorded as failed results; they do not crash the run.
-7. **Record.** A `result` event is appended and a compact line enters in-memory history for the
-   next prompt. The next step starts from a fresh capture; no state is assumed.
+8. **Record.** A `result` event is appended and a compact line enters in-memory history for the
+   next prompt. An optional `on_observation` callback receives the annotated frame for an
+   in-memory preview (the control desk); it is isolated with `try/except` so a UI bug cannot break
+   a run, and it never writes to disk. The next step starts from a fresh capture; no state is
+   assumed.
 
 When the loop exits, `run_end` is written with a status, step count, and summary. The report is
 then rebuilt from `trace.jsonl`, so the trace is always the source of truth.
@@ -83,7 +95,7 @@ then rebuilt from `trace.jsonl`, so the trace is always the source of truth.
 | `error` | Provider, capture, or action-validation error. | 1 |
 | `declined` | A person declined a confirmation, or no interactive confirmation was available. | 2 |
 | `max_steps` | Step limit reached without `finish`. | 3 |
-| `interrupted` | `KeyboardInterrupt` during observe, plan, confirm, or act. | 130 |
+| `interrupted` | `KeyboardInterrupt`, double-Esc, or STOP during observe, plan, confirm, or act. | 130 |
 
 ## Data contracts
 
@@ -172,6 +184,25 @@ sensitive material.
 `report.py` embeds the trace and any saved screenshots as data URIs inside a single HTML file.
 The browser code builds nodes with `textContent`; the embedded JSON escapes `<` so model output
 cannot break out of its script element. Screenshot paths are confined to the run directory.
+
+## Control desk and voice goals
+
+The control desk (`lowgear app`) is a thin Tkinter shell around `run_task`, not a second agent:
+
+- A worker thread performs one run and pushes trace events, annotated frames, and "asking"
+  requests through a `queue.Queue`.
+- The Tk main thread polls that queue with `root.after(70, ...)` and is the only code that touches
+  widgets. Confirmations block the worker on a `threading.Event`; Approve, Decline, and STOP set
+  it. Closing the window sets the stop flag and releases a pending confirmation.
+- The preview uses the in-memory observation image (via `on_observation`). Screenshots still only
+  reach disk with the normal opt-in flags; the desk does not enable them.
+- The double-Esc listener runs on pynput's thread and only posts a `hotkey_stop` item to the same
+  queue; the Tk thread calls `emergency_stop()`. The detector is a pure object with injectable
+  timestamps so it is unit-tested without an OS hook.
+- Voice goals are separate from planning: `capture_voice_goal()` records a mono 16 kHz WAV with
+  `sounddevice`, then `transcribe_wav()` posts multipart form data to
+  `{LOWGEAR_BASE_URL}/audio/transcriptions`. The transcript becomes the goal string; no audio is
+  placed in the trace. `voice` is an optional extra, imported lazily.
 
 ## Extension points and non-goals
 

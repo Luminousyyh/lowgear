@@ -26,12 +26,14 @@ Lowgear 是一个面向 Windows 的小型、可读的桌面智能体。告诉它
 OpenAI 兼容模型，它会**一次只做一步**：看一张新截图，提出一个点击或按键，等你确认，执行，
 然后把发生的事记下来。
 
-它不追求速度：没有实时视频流，没有后台常驻进程，也没有遥测。不加 `--live` 就只做干跑；
-实时模式默认每一步都要你确认；每一步都会写入本地 trace 和可分享的 HTML 报告。
+它不追求速度：没有后台常驻进程，也没有遥测。不加 `--live` 就只做干跑；实时模式默认每一步都要
+你确认；每一步都会写入本地 trace 和可分享的 HTML 报告。在 Windows 上，你可以从终端运行，也可以
+打开原生**控制台**：实时预览模型看到的画面、在窗口内批准/拒绝、一键 STOP、可选语音目标，以及
+任意位置**双击 Esc** 紧急停止。
 
-> **v0.1 范围。** Lowgear 是命令行工具，不是沙箱；在 Windows 10/11 上验证，只控制主显示器，
-> 通过 OpenAI 兼容的 `/chat/completions` 接口调用模型。让它执行真实任务前，请先读
-> [安全说明](docs/safety.md)（英文）。
+> **v0.2 范围。** Lowgear 不是沙箱；在 Windows 10/11 上验证，只控制主显示器，通过 OpenAI 兼容的
+> `/chat/completions` 调用模型。语音目标使用 `/audio/transcriptions` 接口；暂不支持连续音视频
+> 流式对话。让它执行真实任务前，请先读 [安全说明](docs/safety.md)（英文）。
 
 ## 30 秒上手
 
@@ -46,6 +48,12 @@ lowgear doctor
 `lowgear demo` 在**模拟桌面**里运行确定性的记事本场景：不联网，不移动真实鼠标，也不在键盘上
 输入。它会在 `runs/` 下生成 trace、标注截图和自包含的 HTML 报告。用浏览器打开打印出的
 `report.html` 即可查看。
+
+打开桌面控制台（需要 Tkinter）：
+
+```bash
+lowgear app
+```
 
 不想用 pipx 时：
 
@@ -74,13 +82,33 @@ lowgear run "打开记事本，输入一条提醒我活动的短句。" --live
 ```
 
 实时模式默认 `--confirm all`：每个动作执行前都会显示动作和模型给出的一句话理由，等待你输入
-`y`。直接回车、输入 `n`，或在非交互终端中运行，都视为拒绝，并结束本次任务。
+`y`。直接回车、输入 `n`，或在非交互终端中运行，都视为拒绝，并结束本次任务。实时运行中，
+在任意位置**双击 Esc**（或在控制台按红色 STOP）会在下一个动作前停止。
+
+<p align="center">
+  <img src="assets/control-desk.png" alt="Lowgear 控制台：目标输入、屏幕预览、动作提议与批准/拒绝按钮、STOP 和运行日志。" width="860">
+</p>
+
+控制台运行同一套循环，写出同样的 trace 和报告，并增加模型视角预览、窗口内批准、一键 STOP 和
+**Speak goal** 语音目标按钮。
+
+**语音目标（可选）** 需要麦克风和可选依赖：
+
+```bash
+pip install "lowgear[voice]"
+export LOWGEAR_STT_MODEL="whisper-1"     # 或你端点上的本地语音模型
+lowgear run --voice --live
+```
+
+Lowgear 录制 5 秒（`--voice-seconds`），把 WAV 发到 `{LOWGEAR_BASE_URL}/audio/transcriptions`，
+用转写文本作为目标。音频只用于这一次请求，不写入 trace。详见
+[docs/providers.md](docs/providers.md#voice-goals)。
 
 <details>
 <summary>一次运行大致是这样</summary>
 
 ```text
-lowgear 0.1.0 · live · model your-vision-model · backend desktop
+lowgear 0.2.0 · live · model your-vision-model · backend desktop
 
 Step 1: observed 1280x800 screenshot
   propose  click at (42, 18)
@@ -107,8 +135,9 @@ Lowgear 故意很慢，因为它动的是真实桌面：
 - **先确认再动手。** 实时模式默认 `--confirm all`。`--confirm risky` 自动放行普通左键、滚动和
   等待，但输入文字、拖动、右键、带修饰键的快捷键仍需确认；`--confirm none` 必须显式指定。
 - **硬拒绝始终生效。** `ctrl+alt+delete` 在任何模式下都会被拒绝；动作坐标不能超出观察截图。
-- **有界运行。** 默认最多 15 步（上限 50），单次等待不超过 5 秒，单次输入不超过 2000 字符；
-  `Ctrl+C` 会中止后续步骤。
+- **有界运行与紧急停止。** 默认最多 15 步（上限 50），单次等待不超过 5 秒，单次输入不超过
+  2000 字符；`Ctrl+C` 可中断。实时运行中双击 Esc 或在控制台按 STOP 会在下一动作前停止；这是
+  协作式停止，正在进行的模型请求返回后才会退出。
 - **记录留在本地且需显式开启。** trace 写在 `runs/`；不加 `--save-screenshots` 不保存截图，
   不加 `--record-text` 会对输入文本脱敏；没有遥测。
 - **密钥不进入参数。** API Key 只从 `LOWGEAR_API_KEY` 读取，不提供命令行参数，并会从模型错误
@@ -177,9 +206,11 @@ PowerShell 用 `$env:LOWGEAR_MODEL = "..."`。`--model`、`--base-url` 可以覆
 ## 命令
 
 ```text
-lowgear run GOAL [--live] [--confirm all|risky|none] [--model NAME] [--base-url URL]
-                 [--max-steps N] [--max-width PX] [--out DIR]
+lowgear run [GOAL] [--live] [--confirm all|risky|none] [--model NAME] [--base-url URL]
+                 [--max-steps N] [--max-width PX] [--out DIR] [--no-hotkey]
+                 [--voice] [--voice-seconds S] [--stt-model NAME]
                  [--save-screenshots] [--record-text]
+lowgear app [--goal GOAL]
 lowgear demo [--out DIR]
 lowgear report RUN_DIR [--open]
 lowgear doctor
@@ -187,11 +218,13 @@ lowgear doctor
 
 | 命令 | 作用 |
 | --- | --- |
+| `lowgear app` | 打开原生控制台：预览、窗口内批准/拒绝、STOP、语音目标、打开报告 |
 | `lowgear demo` | 离线模拟桌面演示：不联网、不需要 API Key、不产生真实输入 |
 | `lowgear run GOAL` | 干跑：观察屏幕，请求第一步，打印提议 |
-| `lowgear run GOAL --live` | 按 `--confirm` 规则确认后执行 |
+| `lowgear run GOAL --live` | 按 `--confirm` 规则确认后执行；双击 Esc 在下一动作前停止 |
+| `lowgear run --voice --live` | 录制简短语音目标并转写后运行，需要 `voice` extra |
 | `lowgear report RUN_DIR` | 从 `trace.jsonl` 重建 `report.html` |
-| `lowgear doctor` | 检查 Python、依赖、截屏、模型环境变量和输出目录；不会发送输入 |
+| `lowgear doctor` | 检查 Python、GUI/输入依赖、Tkinter、截屏、模型环境变量和输出目录；不会发送输入 |
 
 ```bash
 # 只看提议，不执行
@@ -236,17 +269,19 @@ Lowgear 不会识别密码框。密码管理器、网银页面或私密文档出
 
 | | OpenAI Skydive | Freefall | Lowgear |
 | --- | --- | --- | --- |
-| 形态 | ChatGPT 中的托管桌面智能体 | 开源 macOS 语音 + 屏幕应用 | 开源、Windows 优先的 CLI |
-| 交互 | 连续屏幕与语音 | 流式屏幕、语音、菜单栏应用 | 一张截图、一个动作、一次确认 |
-| 模型 | OpenAI | 多家模型与本地模型 | 任意 OpenAI 兼容视觉端点 |
+| 形态 | ChatGPT 中的托管桌面智能体 | 开源 macOS 语音 + 屏幕应用 | 开源、Windows 优先的 CLI + 控制台 |
+| 交互 | 连续屏幕与语音 | 流式屏幕、语音、菜单栏应用 | 一张截图、一个动作、一次确认；语音目标；双击 Esc 停止 |
+| 模型 | OpenAI | 多家模型与本地模型 | 任意 OpenAI 兼容视觉与语音转写端点 |
 | 适合 | macOS 上的免手操作与速度 | 完整的 macOS 桌面助手体验 | 可审计的单步自动化与实验 |
 
-如果你今天就需要成熟的 macOS 语音桌面助手，Freefall 很合适；Lowgear 探索同一方向的另一端：
-一个能读懂、能测试、每一步都能由你放行的小循环。其他项目情况会变化，请以各自仓库为准。
+如果你今天就需要带连续流式交互的成熟 macOS 语音助手，Freefall 很合适；Lowgear 覆盖同样的核心
+（看屏幕、控制真实鼠标键盘、说出目标、动手前询问、任意位置停止），但做了不同取舍：一次一步、
+循环小而可读、Windows 上有控制台。它**尚未**实现实时音视频流式模型会话、不接管指针的后台模式
+或引导标注模式。其他项目情况会变化，请以各自仓库为准。
 
 ## 平台支持
 
-| 平台 | v0.1 状态 | 说明 |
+| 平台 | v0.2 状态 | 说明 |
 | --- | --- | --- |
 | Windows 10/11 | 已验证 | 主要目标；仅主显示器 |
 | macOS | 代码路径存在，未验证 | 需要辅助功能与屏幕录制权限 |
@@ -257,14 +292,17 @@ Lowgear 不会识别密码框。密码管理器、网银页面或私密文档出
 ## 已知限制与路线图
 
 - 仅主显示器，不支持多显示器
-- 没有语音、连续流、后台模式或托盘应用
+- 没有连续实时音视频流、语音回复（TTS）或连续对话；语音输入是每次目标录一段短音频
+- 没有不接管指针的后台模式，也没有只做标注的引导模式
 - 没有密码框识别或安全输入排除
 - 只有 OpenAI 兼容视觉对话这一种规划接口，没有原生 Anthropic/Gemini 适配
 - 没有重放引擎；报告用于查看，不是确定性重执行
-- 确认需要终端；拒绝后直接结束，不会自动请求替代动作
+- 紧急停止是协作式的：正在进行的模型请求返回后才会退出
+- 还没有 MCP server
 
-路线图：全局紧急热键与暂停控件、策略文件、确定性回放与步骤对比、多显示器、macOS/Linux 验证、
-可选的辅助功能树观察、更多 provider/backend 示例。欢迎在 issue 里说明你的使用场景和优先级。
+路线图：实时流式会话（屏幕帧与音频）、后台模式与引导标注模式、系统托盘与全局按住说话键、
+MCP server、策略文件、确定性回放与步骤对比、多显示器、macOS/Linux 验证、可选的辅助功能树
+观察。欢迎在 issue 里说明你的使用场景和优先级。
 
 ## 贡献与许可
 

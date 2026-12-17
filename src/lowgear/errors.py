@@ -19,3 +19,7 @@ class BackendError(LowgearError):
 
 class TraceError(LowgearError):
     """A run trace is missing or malformed."""
+
+
+class VoiceError(LowgearError):
+    """The microphone or speech-to-text endpoint could not produce a goal."""

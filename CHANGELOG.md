@@ -4,6 +4,46 @@ All notable changes to Lowgear are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-17
+
+Adds the native control desk, spoken goals, and a global emergency stop on top of the same safe
+single-step loop.
+
+### Added
+
+- **Control desk (`lowgear app`).** A Tkinter window with a live in-memory view of the model's
+  annotated screenshot, in-window Approve & act / Decline, a dedicated STOP, a run log, a report
+  launcher, confirm-mode selector, and an optional Speak goal button. It runs the same loop,
+  policy, trace, and report as the CLI.
+- **Global emergency stop.** In live CLI runs and while the control desk is open, double-tapping
+  Esc anywhere sets a cooperative stop flag; the loop checks it before capture, before planning,
+  after planning, and before execution, and wakes pending confirmations as "no". `--no-hotkey`
+  disables the listener. Backed by `pynput` through a pure, unit-tested detector.
+- **Voice goals (`--voice`, Speak goal).** Optional `voice` extra records a short WAV with
+  `sounddevice` and sends it to an OpenAI-compatible `/audio/transcriptions` endpoint using the
+  existing base URL and API key. `LOWGEAR_STT_MODEL` / `--stt-model` select the model. Audio is
+  not stored in traces. The control desk records a 5-second clip.
+- `run_task()` gained `on_observation` (isolated in-memory preview callback) and `stop_requested`
+  (cooperative stop), both covered by tests.
+- `doctor` now checks Tkinter, the hotkey dependency, the optional voice dependencies, and the
+  speech-to-text model variable.
+- Control desk screenshot in `assets/control-desk.png`, plus updated English and Chinese READMEs,
+  architecture, safety, and provider guides.
+
+### Fixed
+
+- A cooperative stop now records a `run_end` event with status `interrupted` (previously only
+  `KeyboardInterrupt` wrote the final event).
+- Provider response parsing now treats a malformed `message` field as a clean provider error.
+
+### Known limits
+
+- No continuous realtime audio/video streaming to a model, no spoken replies, and no continuous
+  conversation; voice input is one short clip per goal.
+- No pointer-free background mode, guide-only overlay, MCP server, or tray integration yet.
+- The emergency stop is cooperative: an in-flight model request can delay it until it returns.
+- Windows 10/11 remains the validated platform; the control desk needs Tkinter.
+
 ## [0.1.0] - 2026-12-17
 
 First public pre-release. Windows-first CLI, no PyPI package.
@@ -46,4 +86,5 @@ First public pre-release. Windows-first CLI, no PyPI package.
 - Primary display only; no multi-monitor, voice, streaming, tray app, or background mode.
 - No password-field detection, sandboxing, replay engine, or native Anthropic/Gemini adapters.
 
+[0.2.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.1.0

@@ -71,12 +71,37 @@ def test_run_rejects_bad_step_and_width_values(capsys):
         main(["run", "   "])
     assert raised.value.code == 2
 
+    with pytest.raises(SystemExit) as raised:
+        main(["run", "--voice", "some goal"])
+    assert raised.value.code == 2
+    assert "either GOAL or --voice" in capsys.readouterr().err
+
+    with pytest.raises(SystemExit) as raised:
+        main(["run"])
+    assert raised.value.code == 2
+
+    with pytest.raises(SystemExit) as raised:
+        main(["run", "x", "--voice-seconds", "99"])
+    assert raised.value.code == 2
+
+
+def test_app_command_delegates_to_control_desk(monkeypatch):
+    seen = []
+
+    def fake_run_app(initial_goal=""):
+        seen.append(initial_goal)
+        return 0
+
+    monkeypatch.setattr("lowgear.app.run_app", fake_run_app)
+    assert main(["app", "--goal", "open notepad"]) == 0
+    assert seen == ["open notepad"]
+
 
 def test_version_and_help_exit_cleanly(capsys):
     with pytest.raises(SystemExit) as raised:
         main(["--version"])
     assert raised.value.code == 0
-    assert "lowgear 0.1.0" in capsys.readouterr().out
+    assert "lowgear 0.2.0" in capsys.readouterr().out
     with pytest.raises(SystemExit) as raised:
         main(["--help"])
     assert raised.value.code == 0

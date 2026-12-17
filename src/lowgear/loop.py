@@ -11,7 +11,7 @@ from . import __version__
 from .actions import Action, validate_action
 from .backends.base import Backend, Geometry
 from .errors import ActionError, BackendError, ProviderError
-from .observe import build_observation
+from .observe import Observation, build_observation
 from .policy import Decision, Policy
 from .providers.base import Provider
 from .report import write_report
@@ -64,8 +64,14 @@ def run_task(
     out_dir: str | Path = "runs",
     confirm: CONFIRM | None = None,
     on_event: EventObserver | None = None,
+    on_observation: Callable[[Observation], None] | None = None,
+    stop_requested: Callable[[], bool] | None = None,
 ) -> RunResult:
-    """Run one goal. Without ``live`` it only observes and proposes one step."""
+    """Run one goal. Without ``live`` it only observes and proposes one step.
+
+    ``stop_requested`` is checked at step boundaries and after planning; it is a
+    cooperative stop, so an in-flight model request is allowed to finish first.
+    """
     if not 1 <= max_steps <= MAX_STEPS_LIMIT:
         raise ValueError(f"max_steps must be between 1 and {MAX_STEPS_LIMIT}.")
     if not goal.strip():
@@ -79,6 +85,9 @@ def run_task(
         if on_event is not None:
             on_event(event)
 
+    def should_stop() -> bool:
+        return bool(stop_requested and stop_requested())
+
     def finish_trace(status: str, steps: int, summary: str) -> None:
         emit(trace.log("run_end", status=status, steps=steps, summary=summary))
 
@@ -86,6 +95,7 @@ def run_task(
     steps_done = 0
     status: str | None = None
     summary = ""
+    end_logged = False
 
     with trace:
         emit(
@@ -107,6 +117,10 @@ def run_task(
         )
         try:
             for step in range(1, max_steps + 1):
+                if should_stop():
+                    status = "interrupted"
+                    summary = "Stopped at your request before the next step."
+                    break
                 try:
                     observation = build_observation(
                         backend, goal, step, max_steps, history, max_width=max_width
@@ -131,6 +145,16 @@ def run_task(
                         screenshot=screenshot,
                     )
                 )
+                if on_observation is not None:
+                    try:
+                        on_observation(observation)
+                    except Exception:
+                        pass  # a preview callback must never break a run
+
+                if should_stop():
+                    status = "interrupted"
+                    summary = "Stopped at your request before asking the model."
+                    break
 
                 try:
                     proposed = provider.plan(observation)
@@ -142,6 +166,11 @@ def run_task(
                 except ActionError as exc:
                     status, summary = "error", f"Invalid action from the planner: {exc}"
                     emit(trace.log("error", step=step, message=summary))
+                    break
+
+                if should_stop():
+                    status = "interrupted"
+                    summary = "Stopped at your request before using the proposed action."
                     break
 
                 policy_result = policy.check(action)
@@ -175,10 +204,20 @@ def run_task(
                     if not approved:
                         output = "Declined by the person; no input was sent."
                         emit(trace.log("result", step=step, ok=False, output=output))
-                        status = "declined"
                         steps_done = step - 1
-                        summary = "Stopped because the next step was not approved."
+                        if should_stop():
+                            status = "interrupted"
+                            summary = "Stopped at your request before executing the step."
+                        else:
+                            status = "declined"
+                            summary = "Stopped because the next step was not approved."
                         break
+
+                if should_stop():
+                    status = "interrupted"
+                    summary = "Stopped at your request before executing the step."
+                    steps_done = step - 1
+                    break
 
                 if action.kind == "finish":
                     summary = action.args.get("summary") or "Finished."
@@ -207,8 +246,9 @@ def run_task(
             status = "interrupted"
             summary = "Interrupted by the user; no further actions will be proposed."
             finish_trace(status, steps_done, summary)
+            end_logged = True
 
-        if status != "interrupted":
+        if not end_logged:
             finish_trace(status, steps_done, summary)
 
     report_path = write_report(run_dir)

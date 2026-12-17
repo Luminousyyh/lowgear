@@ -35,7 +35,7 @@ def run_checks() -> list[Check]:
 
     system = platform.system() or "unknown"
     if system == "Windows":
-        checks.append(Check("Platform", "ok", f"Windows {platform.release()} (primary v0.1 target)"))
+        checks.append(Check("Platform", "ok", f"Windows {platform.release()} (primary target)"))
     else:
         checks.append(
             Check(
@@ -54,6 +54,22 @@ def run_checks() -> list[Check]:
 
     checks.append(_check_module("PyAutoGUI", "pyautogui"))
     checks.append(_check_module("pyperclip", "pyperclip"))
+    checks.append(_check_module("Hotkey (pynput)", "pynput", required=False))
+
+    try:
+        import tkinter
+
+        checks.append(Check("Tkinter", "ok", f"Tk {tkinter.TkVersion} (control desk)"))
+    except Exception as exc:
+        checks.append(Check("Tkinter", "warn", f"control desk unavailable: {exc}"))
+
+    try:
+        import numpy  # noqa: F401
+        import sounddevice  # noqa: F401
+
+        checks.append(Check("Voice (optional)", "ok", "microphone recording dependencies are installed"))
+    except Exception:
+        checks.append(Check("Voice (optional)", "warn", 'not installed · `pip install "lowgear[voice]"`'))
 
     try:
         from .backends import load_desktop_backend
@@ -70,10 +86,15 @@ def run_checks() -> list[Check]:
     host = urllib.parse.urlparse(base_url).hostname or ""
     local_host = host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 
+    stt_model = (os.environ.get("LOWGEAR_STT_MODEL") or "").strip()
     if model:
         checks.append(Check("Model", "ok", f"LOWGEAR_MODEL={model}"))
     else:
         checks.append(Check("Model", "warn", "LOWGEAR_MODEL is not set (needed for `run`, not for `demo`)"))
+    if stt_model:
+        checks.append(Check("Speech model", "ok", f"LOWGEAR_STT_MODEL={stt_model}"))
+    else:
+        checks.append(Check("Speech model", "warn", "LOWGEAR_STT_MODEL is not set (voice goals default to whisper-1)"))
 
     endpoint_status = "ok"
     endpoint_detail = base_url
@@ -97,14 +118,18 @@ def run_checks() -> list[Check]:
     return checks
 
 
-def _check_module(label: str, module: str) -> Check:
+def _check_module(label: str, module: str, *, required: bool = True) -> Check:
     try:
         imported = __import__(module)
         version = getattr(imported, "__version__", "")
         detail = version if version else "importable"
         return Check(label, "ok", detail)
     except Exception as exc:
-        return Check(label, "fail", f"not importable: {exc}")
+        return Check(
+            label,
+            "fail" if required else "warn",
+            f"not importable: {exc}" + ("" if required else " (double-Esc stop disabled)"),
+        )
 
 
 def format_checks(checks: list[Check]) -> str:

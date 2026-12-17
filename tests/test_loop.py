@@ -287,6 +287,87 @@ def test_risky_mode_auto_approves_clicks_without_prompt(tmp_path):
     assert len(backend.executed) == 1
 
 
+def test_stop_requested_at_step_boundary_interrupts_before_capture(tmp_path):
+    flag = {"stop": True}
+    result, backend, provider = start_run(
+        tmp_path,
+        [{"action": "finish", "summary": "never"}],
+        live=True,
+        confirm_mode="none",
+        stop_requested=lambda: flag["stop"],
+    )
+    assert result.status == "interrupted"
+    assert result.exit_code == 130
+    assert backend.captures == 0
+    assert provider.calls == 0
+    assert read_trace(result.run_dir)[-1]["status"] == "interrupted"
+
+
+def test_stop_requested_during_planning_skips_the_proposal(tmp_path):
+    flag = {"stop": False}
+
+    class StopAfterPlan(SequenceProvider):
+        def plan(self, observation):
+            action = super().plan(observation)
+            flag["stop"] = True
+            return action
+
+    backend = FakeBackend()
+    result = run_task(
+        goal="stop after plan",
+        backend=backend,
+        provider=StopAfterPlan([{"action": "click", "x": 1, "y": 2}]),
+        model="m",
+        live=True,
+        confirm_mode="none",
+        out_dir=tmp_path,
+        stop_requested=lambda: flag["stop"],
+    )
+    assert result.status == "interrupted"
+    assert backend.executed == []
+    types = [event["type"] for event in read_trace(result.run_dir)]
+    assert "action" not in types
+    assert types[-1] == "run_end"
+
+
+def test_stop_requested_during_confirmation_is_interrupted_not_declined(tmp_path):
+    flag = {"stop": False}
+
+    def confirm(action, reason):
+        flag["stop"] = True
+        return False
+
+    result, backend, _ = start_run(
+        tmp_path,
+        [{"action": "click", "x": 1, "y": 2}],
+        live=True,
+        confirm_mode="all",
+        confirm=confirm,
+        stop_requested=lambda: flag["stop"],
+    )
+    assert result.status == "interrupted"
+    assert backend.executed == []
+    assert result.exit_code == 130
+
+
+def test_observation_callback_receives_frames_and_cannot_break_the_run(tmp_path):
+    frames = []
+
+    def on_observation(obs):
+        frames.append(obs.image.size)
+        raise RuntimeError("preview bug")
+
+    result, _, _ = start_run(
+        tmp_path,
+        [{"action": "finish", "summary": "done"}],
+        live=True,
+        confirm_mode="none",
+        on_observation=on_observation,
+    )
+    assert result.status == "finished"
+    assert frames == [(1280, 800)]
+
+
 def test_demo_runs_offline_and_produces_a_visual_report(tmp_path):
     result = run_demo(out_dir=tmp_path)
     assert result.status == "finished"
