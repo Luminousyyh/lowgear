@@ -57,6 +57,7 @@ def run_task(
     model: str,
     live: bool = False,
     confirm_mode: str = "all",
+    run_mode: str = "drive",
     max_steps: int = 15,
     max_width: int = 1280,
     save_screenshots: bool = False,
@@ -76,7 +77,7 @@ def run_task(
         raise ValueError(f"max_steps must be between 1 and {MAX_STEPS_LIMIT}.")
     if not goal.strip():
         raise ValueError("goal must not be empty.")
-    policy = Policy(confirm_mode)
+    policy = Policy(confirm_mode, run_mode=run_mode)
 
     run_dir = make_run_dir(out_dir, goal)
     trace = RunTrace(run_dir, record_text=record_text, save_screenshots=save_screenshots)
@@ -103,6 +104,7 @@ def run_task(
                 version=__version__,
                 goal=goal,
                 mode="live" if live else "dry-run",
+                run_mode=run_mode,
                 confirm=confirm_mode,
                 max_steps=max_steps,
                 max_width=max_width,
@@ -143,6 +145,7 @@ def run_task(
                         screen_height=observation.screen_size[1],
                         cursor=list(observation.cursor) if observation.cursor else None,
                         screenshot=screenshot,
+                        view_chars=len(observation.view),
                     )
                 )
                 if on_observation is not None:

@@ -64,6 +64,36 @@ def record_wav(seconds: float = 5.0, samplerate: int = DEFAULT_SAMPLE_RATE) -> b
     return buffer.getvalue()
 
 
+def record_until_release(stop_event, samplerate: int = DEFAULT_SAMPLE_RATE) -> bytes:
+    """Record from the microphone until ``stop_event`` is set (push-to-talk)."""
+    try:
+        import numpy as np  # noqa: F401
+        import sounddevice as sd
+    except Exception as exc:
+        raise VoiceError('Push-to-talk needs the voice extra: pip install "lowgear[voice]".') from exc
+    chunks: list[bytes] = []
+
+    def callback(indata, frames, time_info, status):  # noqa: ANN001
+        chunks.append(bytes(indata))
+
+    try:
+        with sd.RawInputStream(samplerate=samplerate, channels=1, dtype="int16", callback=callback):
+            while not stop_event.wait(0.03):
+                pass
+    except Exception as exc:
+        raise VoiceError(f"Could not record from the microphone: {exc}") from exc
+    pcm = b"".join(chunks)
+    if len(pcm) < 2:
+        raise VoiceError("No audio was captured. Hold the key a little longer and try again.")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(samplerate)
+        wav.writeframes(pcm)
+    return buffer.getvalue()
+
+
 def _multipart_body(wav_bytes: bytes, model: str, boundary: str) -> bytes:
     parts = [
         (

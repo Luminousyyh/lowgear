@@ -4,6 +4,26 @@ All notable changes to Lowgear are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-17
+
+"Live Desk": complete the desktop-agent surface with modes, realtime voice, MCP, accounts, and tray.
+
+### Added
+- **Modes** `dry-run`, `drive`, `background`, `guide` (`--mode`; `--live` = drive). Background uses Windows UI Automation (`invoke`, `set_value`, `toggle`, `select`, `focus`) with password fields never read/filled; guide draws click-through annotations with Next/Stop and never sends input.
+- **Realtime live voice** (`lowgear live --engine realtime`): OpenAI Realtime WebSocket with PCM16 audio in/out, server VAD, screen-frame `input_image` updates, `computer_action`/`look` tools, barge-in, policy and confirmation per action.
+- **Fallback voice conversation** (`--engine fallback`): VAD recording -> STT -> existing loop -> TTS summary, looped.
+- **TTS** (`tts.py`): system speech (SAPI/`say`/`espeak`/`spd-say`) and OpenAI-compatible `/audio/speech`; `run --speak`, live sessions, `Speaker.stop()`.
+- **Providers/auth**: registry (`deepseek:`, `openai:`, `openrouter:`, `ollama:`, `lmstudio:`, `vllm:`, `openai-compatible:`, `chatgpt:`, `openai-realtime:`); layered config; env or OS keyring keys; `lowgear models`, `lowgear auth set-key/clear/status/login codex`. Codex account reuse via official login and read-only `codex exec --json --image` (no token copying).
+- **MCP server** (`lowgear mcp`): stdio JSON-RPC plus optional loopback HTTP bearer token; tools status, modes, observe, run_task, stop; live modes gated by `--allow-live`; single-run lock.
+- **Tray and push-to-talk**: pystray menu (open/stop/guide/live/quit), hide-to-tray, configurable hold-to-talk combo (default `ctrl+alt+space`) feeding the control desk; desk adds mode/confirm/engine selectors and live voice.
+- Docs: `docs/modes.md`, `docs/auth.md`, `docs/live.md`, `docs/mcp.md`; 102 tests covering fake UIA, realtime transport, MCP, tray/PTT.
+
+### Verified locally
+- DeepSeek test key: `/models` returned `deepseek-flash` and `deepseek-v4-pro`; text chat with `deepseek-flash` replied. No vision/STT/TTS/Realtime models were exposed, so those paths use local protocol fixtures.
+- Real Codex CLI provider with the signed-in account returned a valid click action end-to-end.
+- Real Windows UI Automation capture tested against a foreground window; background element execution covered by fake-UIA tests (Tk exposes little UIA).
+- Realtime/TTS/fallback/MCP/tray/PTT covered by unit tests; real OpenAI Realtime audio requires a compatible key/model.
+
 ## [0.2.0] - 2026-12-17
 
 Adds the native control desk, spoken goals, and a global emergency stop on top of the same safe
@@ -86,5 +106,6 @@ First public pre-release. Windows-first CLI, no PyPI package.
 - Primary display only; no multi-monitor, voice, streaming, tray app, or background mode.
 - No password-field detection, sandboxing, replay engine, or native Anthropic/Gemini adapters.
 
+[0.3.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Luminousyyh/lowgear/releases/tag/v0.1.0

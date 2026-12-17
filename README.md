@@ -39,10 +39,11 @@ up in a local trace and a shareable HTML report. On Windows you can drive it fro
 from a native **control desk** with a live screen preview, in-window Approve / Decline buttons, a
 one-click STOP, optional spoken goals, and a global **double-tap Esc** emergency stop.
 
-> **v0.2 scope.** Lowgear is not a sandbox. It is validated on Windows 10/11, drives the primary
-> display, and talks to models over the OpenAI-compatible `/chat/completions` API. Voice goals use
-> an OpenAI-compatible `/audio/transcriptions` endpoint; there is no continuous audio/video stream.
-> Read [Safety](docs/safety.md) before giving it a live goal.
+> **v0.3 scope.** Lowgear is not a sandbox. Windows 10/11 is the validated platform. It now has
+> four modes (**dry-run, drive, background, guide**), a Realtime voice session plus a turn-taking
+> voice fallback, TTS replies, MCP server, tray icon, push-to-talk, API-key/OS-keyring providers,
+> and Codex/ChatGPT account reuse. Realtime audio/video is verified with local protocol fixtures;
+> a real Realtime provider needs a key/model that supports it. Read [Safety](docs/safety.md) first.
 
 ## Try it in 30 seconds
 
@@ -182,6 +183,38 @@ model and read [docs/safety.md](docs/safety.md).
   `pyperclip` for Unicode typing, `pynput` for the global hotkey, and Tkinter for the window. Every
   module is meant to be read in one sitting.
 
+## New in v0.3 — Live Desk
+
+- **Four modes** — `--mode dry-run | drive | background | guide`:
+  - **drive** is the v0.2 mouse/keyboard backend (`--live` still means drive).
+  - **background** reads the foreground window's UI Automation tree and acts through `invoke`,
+    `set_value`, `toggle`, `select`, `focus` without moving the pointer or typing into other apps.
+    Password fields are never read or filled; unsupported controls fail explicitly. Needs
+    `pip install "lowgear[background]"`. See [docs/modes.md](docs/modes.md).
+  - **guide** draws click/type annotations on a click-through overlay with Next/Stop and never sends
+    input.
+- **Realtime live voice** — `lowgear live --engine realtime` connects to the OpenAI Realtime
+  WebSocket protocol: streaming PCM16 microphone audio, spoken replies, change-gated screen frames,
+  `computer_action` / `look` tools, barge-in, and policy/confirmation before actions. Needs
+  `pip install "lowgear[realtime]"` and a realtime model.
+- **Turn-taking fallback** — `lowgear live --engine fallback` uses VAD → STT → the existing loop →
+  TTS, so any STT + vision planner works. `--engine` is selectable in the control desk too.
+- **TTS** — system speech (Windows SAPI / macOS `say` / `espeak`/`spd-say`) or OpenAI-compatible
+  `/audio/speech`; `lowgear run --speak` and live sessions speak summaries.
+- **Providers and accounts** — `--provider deepseek:deepseek-flash`, `openai:<model>`,
+  `openrouter:<model>`, `ollama:<model>`, `chatgpt:`, etc.; `lowgear models`, `lowgear auth
+  set-key/status/clear/login codex`; API keys from env or OS keyring, never config/trace/log.
+  `chatgpt:` reuses the signed-in Codex CLI (official login, token refresh, read-only `codex exec`),
+  no token copying. See [docs/auth.md](docs/auth.md).
+- **MCP server** — `lowgear mcp` (stdio; optional loopback HTTP with bearer token) exposes
+  `lowgear_status`, `lowgear_list_modes`, `lowgear_observe`, `lowgear_run_task`, `lowgear_stop`.
+  Live modes require `--allow-live`; confirm-required steps are declined unless `--confirm none`
+  is explicit. See [docs/mcp.md](docs/mcp.md).
+- **Tray and push-to-talk** — the control desk minimizes to a system tray (open/stop/guide/live/
+  quit); hold `ctrl+alt+space` (`LOWGEAR_PTT_HOTKEY`) anywhere to record a spoken goal into the
+  desk. The desk adds Mode, Confirm, Live engine selectors and a Live voice button. See
+  [docs/live.md](docs/live.md).
+
 ## Install
 
 **pipx (recommended for the CLI):**
@@ -253,11 +286,16 @@ troubleshooting.
 ## Commands
 
 ```text
-lowgear run [GOAL] [--live] [--confirm all|risky|none] [--model NAME] [--base-url URL]
+lowgear run [GOAL] [--live | --mode dry-run|drive|background|guide] [--confirm all|risky|none]
+                 [--provider VENDOR:MODEL] [--model NAME] [--base-url URL] [--speak]
                  [--max-steps N] [--max-width PX] [--out DIR] [--no-hotkey]
                  [--voice] [--voice-seconds S] [--stt-model NAME]
                  [--save-screenshots] [--record-text]
+lowgear live [--engine realtime|fallback] [--mode drive|background|guide] [--confirm ...]
 lowgear app [--goal GOAL]
+lowgear mcp [--allow-live] [--confirm ...] [--http 127.0.0.1:8766]
+lowgear models
+lowgear auth set-key|clear|status|login codex
 lowgear demo [--out DIR]
 lowgear report RUN_DIR [--open]
 lowgear doctor
@@ -265,7 +303,12 @@ lowgear doctor
 
 | Command | What it does |
 | --- | --- |
-| `lowgear app` | Open the native control desk: preview, in-window approval, STOP, voice goal, report button. |
+| `lowgear app` | Control desk: modes, live preview, in-window approval, STOP, voice goal, live voice, tray. |
+| `lowgear live` | Continuous voice session (Realtime WebSocket or turn-taking fallback). |
+| `lowgear mcp` | MCP server over stdio or loopback HTTP; read-only unless `--allow-live`. |
+| `lowgear models` / `lowgear auth ...` | Provider status, key storage, Codex/ChatGPT login. |
+| `lowgear run --mode background` | UI Automation element actions; pointer never moves. |
+| `lowgear run --mode guide` | Overlay annotations only; no input is sent. |
 | `lowgear demo` | Runs the offline simulated desktop. No network, no API key, no real input. |
 | `lowgear run GOAL` | Dry run: observe, ask the model for step one, print the proposal. |
 | `lowgear run GOAL --live` | Execute after approval according to `--confirm`; double-tap Esc stops before the next action. |
@@ -398,10 +441,10 @@ a simulated backend and a fake capture.
 
 **Roadmap**
 
-- [ ] Realtime streaming session: live screen frames and audio to a realtime model
-- [ ] Background mode (accessibility elements, no pointer takeover) and guide mode (annotations only)
-- [ ] System tray integration and global push-to-talk key
-- [ ] MCP server so other agents can request a Lowgear plan or run
+- [x] Realtime streaming session: live screen frames and audio to a realtime model
+- [x] Background mode (accessibility elements, no pointer takeover) and guide mode (annotations only)
+- [x] System tray integration and global push-to-talk key
+- [x] MCP server so other agents can request a Lowgear plan or run
 - [ ] Policy files with allow/confirm/deny rules
 - [ ] Deterministic replay from a trace and step-level diffing
 - [ ] Multi-monitor capture with explicit display selection

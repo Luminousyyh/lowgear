@@ -19,9 +19,16 @@ ACTION_KINDS = (
     "key",
     "wait",
     "finish",
+    "invoke",
+    "set_value",
+    "toggle",
+    "select",
+    "focus",
 )
 
 POINTER_ACTIONS = frozenset({"click", "double_click", "right_click"})
+ELEMENT_ACTIONS = frozenset({"invoke", "set_value", "toggle", "select", "focus"})
+POINTER_FAMILY = POINTER_ACTIONS | {"drag", "scroll"}
 
 MAX_TEXT_CHARS = 2000
 MAX_REASON_CHARS = 500
@@ -89,7 +96,14 @@ _SCHEMA: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "key": (frozenset({"keys"}), frozenset()),
     "wait": (frozenset(), frozenset({"seconds"})),
     "finish": (frozenset({"summary"}), frozenset()),
+    "invoke": (frozenset({"element_id"}), frozenset()),
+    "set_value": (frozenset({"element_id", "text"}), frozenset()),
+    "toggle": (frozenset({"element_id"}), frozenset()),
+    "select": (frozenset({"element_id"}), frozenset()),
+    "focus": (frozenset({"element_id"}), frozenset()),
 }
+
+_ELEMENT_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 _COORD_FIELDS = frozenset({"x", "y", "x1", "y1", "x2", "y2"})
 
@@ -131,6 +145,14 @@ class Action:
             return f"key({self.args['keys']})"
         if self.kind == "wait":
             return f"wait({self.args.get('seconds', 0.5)})"
+        if self.kind == "invoke":
+            return f"invoke({self.args['element_id']})"
+        if self.kind == "set_value":
+            text = self.args["text"]
+            preview = text if len(text) <= 40 else text[:37] + "..."
+            return f"set_value({self.args['element_id']}, {preview!r})"
+        if self.kind in {"toggle", "select", "focus"}:
+            return f"{self.kind}({self.args['element_id']})"
         return f"finish({self.args.get('summary', '')[:60]!r})"
 
 
@@ -230,9 +252,9 @@ def validate_action(action: Action, image_size: tuple[int, int] | None = None) -
         elif name == "text":
             text = _coerce_str(value, "text")
             if not text:
-                raise ActionError("type.text must not be empty.")
+                raise ActionError(f"{action.kind}.text must not be empty.")
             if len(text) > MAX_TEXT_CHARS:
-                raise ActionError(f"type.text is too long (limit {MAX_TEXT_CHARS} characters).")
+                raise ActionError(f"{action.kind}.text is too long (limit {MAX_TEXT_CHARS} characters).")
             args[name] = text
         elif name == "keys":
             keys = _coerce_str(value, "keys")
@@ -250,6 +272,11 @@ def validate_action(action: Action, image_size: tuple[int, int] | None = None) -
         elif name == "summary":
             summary = _coerce_str(value, "summary").strip()
             args[name] = summary[:500]
+        elif name == "element_id":
+            element_id = _coerce_str(value, "element_id").strip()
+            if not _ELEMENT_ID_RE.fullmatch(element_id):
+                raise ActionError("element_id must look like 'e3' (letters, digits, _ or -, up to 32).")
+            args[name] = element_id
 
     if action.kind == "scroll" and "amount" not in args:
         args["amount"] = 3

@@ -23,6 +23,7 @@ class Observation:
     screen_size: tuple[int, int]
     cursor: tuple[int, int] | None
     history: tuple[str, ...]
+    view: str = ""
 
     @property
     def image_size(self) -> tuple[int, int]:
@@ -86,4 +87,5 @@ def build_observation(
         screen_size=capture.screen_size,
         cursor=capture.cursor,
         history=tuple(history[-4:]),
+        view=getattr(capture, "view", "") or "",
     )

@@ -17,6 +17,7 @@ class Capture:
     image: Image.Image
     screen_size: tuple[int, int]
     cursor: tuple[int, int] | None = None
+    view: str = ""  # optional accessibility-tree text for background mode
 
 
 @dataclass(frozen=True)

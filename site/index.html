@@ -298,6 +298,7 @@
               <div class="term-line"><span class="prompt">$</span><code>lowgear demo</code><span class="term-note">offline tour · simulated desktop</span></div>
               <div class="term-line"><span class="prompt">$</span><code>lowgear doctor</code><span class="term-note">dependencies, display, model env</span></div>
               <div class="term-line"><span class="prompt">$</span><code>lowgear app</code><span class="term-note">control desk · preview, approve, STOP, voice goal</span></div>
+              <div class="term-line"><span class="prompt">$</span><code>lowgear live --engine fallback</code><span class="term-note">continuous voice · or --engine realtime</span></div>
               <div class="term-gap" aria-hidden="true"></div>
               <div class="term-line"><span class="prompt">$</span><code>export LOWGEAR_MODEL="your-vision-model"</code><button class="copy copy-dark" type="button" data-copy='export LOWGEAR_MODEL="your-vision-model"' aria-label="Copy model export">Copy</button></div>
               <div class="term-line"><span class="prompt">$</span><code>lowgear run "Open Notepad and type: Remember to stretch."</code><span class="term-note">dry run · proposes step one</span></div>
@@ -320,7 +321,7 @@
               <span>OpenAI</span><span>OpenRouter</span><span>Ollama</span><span>LM Studio</span><span>vLLM</span><span>your gateway</span>
             </div>
             <a class="text-link" href="https://github.com/Luminousyyh/lowgear/blob/main/docs/providers.md">Model setup and troubleshooting <span aria-hidden="true">↗</span></a>
-            <p class="small-note">macOS and Linux reuse the same libraries but are not validated in v0.2. Primary display only.</p>
+            <p class="small-note">macOS and Linux reuse the same libraries but are not validated in v0.3. Primary display only.</p>
           </aside>
         </div>
       </div>
@@ -358,30 +359,30 @@
     <section class="section roadmap" id="roadmap">
       <div class="wrap roadmap-grid">
         <div>
-          <p class="eyebrow">Status · v0.2</p>
-          <h2>Now with a control desk.<br>Still one step at a time.</h2>
-          <p class="section-lead">The core loop is complete and tested, and v0.2 adds a native window, spoken goals, and a stop you can hit from anywhere. Realtime streaming, background mode, and guide overlays are the next milestones.</p>
-          <a class="btn btn-dark" href="https://github.com/Luminousyyh/lowgear/releases/tag/v0.2.0">Release notes <span aria-hidden="true">↗</span></a>
+          <p class="eyebrow">Status · v0.3</p>
+          <h2>Four modes.<br>Live voice. Your account.</h2>
+          <p class="section-lead">v0.3 adds background and guide modes, a Realtime voice session with a turn-taking fallback, spoken replies, an MCP server, a tray icon, push-to-talk, and Codex/ChatGPT account reuse. Realtime audio is verified with local protocol fixtures until a compatible live model key is supplied.</p>
+          <a class="btn btn-dark" href="https://github.com/Luminousyyh/lowgear/releases/tag/v0.3.0">Release notes <span aria-hidden="true">↗</span></a>
         </div>
         <div class="road-cols">
           <div class="road-col">
-            <h3><span class="now" aria-hidden="true"></span> In v0.2</h3>
+            <h3><span class="now" aria-hidden="true"></span> In v0.3</h3>
             <ul>
-              <li>Windows-first CLI and native control desk, real mouse and keyboard</li>
-              <li>Live preview, in-window Approve / Decline, one-click STOP</li>
-              <li>Double-tap Esc global stop and spoken goals via STT</li>
-              <li>OpenAI-compatible vision planning with one correction retry</li>
-              <li>Dry run, approval gates, hard refusals, bounded steps, local traces and reports</li>
+              <li>Four modes: dry-run, drive, background (UI Automation), guide (overlay)</li>
+              <li>Realtime voice session + turn-taking STT/planner/TTS fallback</li>
+              <li>Spoken replies, MCP server, system tray, hold-to-talk hotkey</li>
+              <li>Provider registry, OS keyring keys, Codex/ChatGPT account reuse</li>
+              <li>Approval gates, double-Esc stop, local traces and reports</li>
             </ul>
           </div>
           <div class="road-col next">
             <h3><span class="next-dot" aria-hidden="true"></span> Next</h3>
             <ul>
-              <li>Realtime streaming session: live screen frames and audio</li>
-              <li>Background mode and guide-only overlay annotations</li>
-              <li>System tray, global push-to-talk, and MCP server</li>
-              <li>Policy files, deterministic replay, multi-monitor capture</li>
-              <li>macOS / Linux validation and accessibility-tree observations</li>
+              <li>Real-provider hardening for Realtime audio and TTS/STT</li>
+              <li>macOS / Linux validation for UIA-style background and overlays</li>
+              <li>Multi-monitor capture and display selection</li>
+              <li>Policy files and deterministic replay from traces</li>
+              <li>Richer guide annotations and accessibility-tree observation</li>
             </ul>
           </div>
         </div>

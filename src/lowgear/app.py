@@ -8,6 +8,7 @@ Pillow's ImageTk is imported only when the window opens.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import sys
 import threading
@@ -19,9 +20,10 @@ from typing import Any
 from PIL import Image
 
 from .errors import LowgearError
-from .hotkeys import EmergencyHotkey
+from .hotkeys import GlobalHotkeys, parse_combo
 from .loop import run_task
 from .providers.openai_compatible import OpenAICompatibleProvider
+from .tray import TrayController
 from .voice import capture_voice_goal
 
 PAPER = "#f3eee3"
@@ -98,7 +100,11 @@ class LowgearApp:
         self.policy_var = tk.StringVar(value="")
         self.preview_caption = tk.StringVar(value="No frame yet. A dry run or live run shows the model's view here.")
         self.mode_var = tk.StringVar(value="all")
+        self.run_mode_var = tk.StringVar(value="drive")
+        self.engine_var = tk.StringVar(value=os.environ.get("LOWGEAR_LIVE_ENGINE", "realtime"))
         self.model_var = tk.StringVar(value=self._model_hint())
+        self._really_quit = False
+        self._ptt_event: threading.Event | None = None
 
         root.title("Lowgear Control Desk")
         root.configure(bg=PAPER)
@@ -107,13 +113,21 @@ class LowgearApp:
         root.protocol("WM_DELETE_WINDOW", self._on_close)
 
         self._build()
-        self.hotkey: EmergencyHotkey | None = None
+        self.hotkey: GlobalHotkeys | None = None
         try:
-            self.hotkey = EmergencyHotkey(lambda: self.queue.put(("hotkey_stop",)))
+            self.hotkey = GlobalHotkeys(
+                on_escape=lambda: self.queue.put(("hotkey_stop",)),
+                ptt_combo=parse_combo(os.environ.get("LOWGEAR_PTT_HOTKEY")),
+                on_ptt_start=lambda: self.queue.put(("ptt_start",)),
+                on_ptt_stop=lambda: self.queue.put(("ptt_stop",)),
+            )
             self.hotkey.start()
         except Exception as exc:
-            self._log(f"Double-Esc hotkey unavailable: {exc}")
-        self._log("Ready. Double-tap Esc anywhere to stop a live run.")
+            self.hotkey = None
+            self._log(f"Global hotkeys unavailable: {exc}")
+        self.tray = TrayController(lambda action: self.queue.put(("tray", action)))
+        self.tray_ok = self.tray.start()
+        self._log("Ready. Double-tap Esc to stop. Hold " + (os.environ.get("LOWGEAR_PTT_HOTKEY") or "ctrl+alt+space") + " to talk.")
         root.after(70, self._poll)
 
     def _model_hint(self) -> str:
@@ -251,25 +265,32 @@ class LowgearApp:
         self.dry_button.pack(side="left")
         self.live_button = self._button(controls, "Go live", lambda: self.start_run(True), "dark")
         self.live_button.pack(side="left", padx=(8, 0))
-        tk.Label(controls, text="Confirm:", bg=CARD, fg=MUTED, font=self._font(self.sans, 9)).pack(side="left", padx=(16, 4))
-        mode_menu = tk.OptionMenu(controls, self.mode_var, "all", "risky", "none")
-        mode_menu.configure(
-            bg=CARD,
-            fg=INK,
-            activebackground="#efe7d8",
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground=LINE_STRONG,
-            font=self._font(self.sans, 9, "bold"),
-            padx=6,
-            pady=3,
-            cursor="hand2",
-        )
-        mode_menu["menu"].configure(bg=CARD, fg=INK, activebackground=AMBER_SOFT, font=self._font(self.sans, 9))
-        mode_menu.pack(side="left")
+        self.live_voice_button = self._button(controls, "Live voice", self.start_live_voice, "amber")
+        self.live_voice_button.pack(side="left", padx=(8, 0))
+
+        controls2 = tk.Frame(goal_inner, bg=CARD)
+        controls2.pack(fill="x", pady=(8, 0))
+
+        def add_menu(label_text, variable, values, first=False):
+            tk.Label(controls2, text=label_text, bg=CARD, fg=MUTED, font=self._font(self.sans, 9)).pack(
+                side="left", padx=(0 if first else 12, 4)
+            )
+            menu = tk.OptionMenu(controls2, variable, *values)
+            menu.configure(
+                bg=CARD, fg=INK, activebackground="#efe7d8", relief="flat",
+                highlightthickness=1, highlightbackground=LINE_STRONG,
+                font=self._font(self.sans, 9, "bold"), padx=6, pady=2, cursor="hand2",
+            )
+            menu["menu"].configure(bg=CARD, fg=INK, activebackground=AMBER_SOFT, font=self._font(self.sans, 9))
+            menu.pack(side="left")
+            return menu
+
+        add_menu("Mode:", self.run_mode_var, ("drive", "background", "guide"), first=True)
+        add_menu("Confirm:", self.mode_var, ("all", "risky", "none"))
+        add_menu("Live engine:", self.engine_var, ("realtime", "fallback"))
         tk.Label(
             goal_inner,
-            text="Dry run proposes one step and sends no input. Go live asks before acting, using the Confirm mode. Voice goals use an OpenAI-compatible speech-to-text endpoint.",
+            text="Dry run proposes one step. Go live uses Mode (drive / background / guide) and Confirm. Live voice runs a continuous Realtime session, or a turn-taking fallback. Voice goals use a speech-to-text endpoint.",
             bg=CARD,
             fg=MUTED,
             font=self._font(self.sans, 8),
@@ -438,6 +459,7 @@ class LowgearApp:
         state = "disabled" if running else "normal"
         self.dry_button.configure(state=state)
         self.live_button.configure(state=state)
+        self.live_voice_button.configure(state="disabled" if running or self.voice_busy else "normal")
         self.goal_entry.configure(state=state)
         self.speak_button.configure(state="disabled" if running or self.voice_busy else "normal")
         self.stop_button.configure(state="normal" if running else "disabled")
@@ -527,37 +549,122 @@ class LowgearApp:
         )
         self.preview_caption.set("Waiting for the first frame…")
         self._render_preview()
+        run_mode = self.run_mode_var.get() if live else "dry-run"
+        confirm_mode = "none" if run_mode == "guide" else self.mode_var.get()
         self._set_running(True)
         self._set_status("Running" if live else "Dry run", "running")
-        self._log(("Live run" if live else "Dry run") + f" · confirm={self.mode_var.get()} · model={provider.model}")
+        self._log(("Live run" if live else "Dry run") + f" · mode={run_mode} · confirm={confirm_mode} · model={provider.model}")
         if live:
             self._log("Double-tap Esc anywhere, or press STOP, to stop before the next action.")
         self.worker = threading.Thread(
             target=self._worker,
-            args=(goal, live, self.mode_var.get(), provider),
+            args=(goal, live, run_mode, confirm_mode, provider),
             daemon=True,
         )
         self.worker.start()
 
-    def _worker(self, goal: str, live: bool, mode: str, provider: OpenAICompatibleProvider) -> None:
-        try:
-            from .backends import load_desktop_backend
+    def _backend_for_mode(self, run_mode: str):
+        if run_mode == "background":
+            from .backends.accessibility import AccessibilityBackend
 
+            return AccessibilityBackend()
+        if run_mode == "guide":
+            from .backends.guide import GuideBackend
+
+            return GuideBackend(on_stop=self.stop_event.set)
+        from .backends import load_desktop_backend
+
+        return load_desktop_backend()
+
+    def _worker(self, goal: str, live: bool, run_mode: str, confirm_mode: str, provider) -> None:
+        try:
             result = run_task(
                 goal=goal,
-                backend=load_desktop_backend(),
+                backend=self._backend_for_mode(run_mode),
                 provider=provider,
                 model=provider.model,
                 live=live,
-                confirm_mode=mode,
+                confirm_mode=confirm_mode,
+                run_mode=run_mode,
                 max_steps=15,
                 out_dir="runs",
-                confirm=self._confirm if live else None,
+                confirm=self._confirm if live and run_mode != "guide" else None,
                 on_event=lambda event: self.queue.put(("event", event)),
                 on_observation=lambda obs: self.queue.put(("frame", obs.image.copy(), obs.image_size)),
                 stop_requested=self.stop_event.is_set,
             )
             self.queue.put(("finished", result, live))
+        except Exception as exc:
+            self.queue.put(("failed", str(exc)))
+
+    # ---------- live voice ----------
+
+    def start_live_voice(self) -> None:
+        if self.running:
+            return
+        engine = self.engine_var.get()
+        run_mode = self.run_mode_var.get()
+        confirm_mode = "none" if run_mode == "guide" else self.mode_var.get()
+        self.stop_event = threading.Event()
+        self.confirm_holder = None
+        self.current_image = None
+        self.last_report = None
+        self._clear_log()
+        self._set_proposal("live", "Live voice session", "Speak naturally. Say what you want done, or ask a question.", "{}", "")
+        self._set_running(True)
+        self._set_status("Live voice", "running")
+        self._log(f"Live voice · engine={engine} · mode={run_mode} · confirm={confirm_mode}")
+        self._log("Press STOP or double-tap Esc to end the session.")
+        self.worker = threading.Thread(target=self._live_voice_worker, args=(engine, run_mode, confirm_mode), daemon=True)
+        self.worker.start()
+
+    def _live_voice_worker(self, engine: str, run_mode: str, confirm_mode: str) -> None:
+        try:
+            if engine == "realtime":
+                from .live.audio import MicStream, PCMPlayer
+                from .live.realtime import OpenAIRealtimeSession
+                from .policy import Policy
+
+                mic = MicStream().open()
+                player = PCMPlayer()
+                try:
+                    session = OpenAIRealtimeSession(
+                        backend=self._backend_for_mode(run_mode),
+                        policy=Policy(confirm_mode, run_mode=run_mode),
+                        confirm=self._confirm,
+                        on_event=lambda event: self.queue.put(("event", event)),
+                        stop_requested=self.stop_event.is_set,
+                        mic=mic,
+                        player=player,
+                    )
+                    status = session.run()
+                finally:
+                    mic.close()
+                    player.close()
+            else:
+                from .live.audio import record_utterance
+                from .live.fallback import FallbackVoiceSession
+                from .tts import Speaker
+                from .voice import transcribe_wav
+
+                provider = OpenAICompatibleProvider.from_env()
+                session = FallbackVoiceSession(
+                    backend=self._backend_for_mode(run_mode),
+                    provider=provider,
+                    model=provider.model,
+                    mode=run_mode,
+                    confirm_mode=confirm_mode,
+                    confirm=self._confirm,
+                    on_event=lambda event: self.queue.put(("event", event)),
+                    on_observation=lambda obs: self.queue.put(("frame", obs.image.copy(), obs.image_size)),
+                    stop_requested=self.stop_event.is_set,
+                    recorder=lambda: record_utterance(),
+                    transcriber=lambda wav: transcribe_wav(wav),
+                    speaker=Speaker(),
+                    out_dir="runs",
+                )
+                status = session.run()
+            self.queue.put(("live_finished", f"Live voice session ended: {status}"))
         except Exception as exc:
             self.queue.put(("failed", str(exc)))
 
@@ -619,6 +726,7 @@ class LowgearApp:
         self.voice_busy = False
         if not self.running:
             self.speak_button.configure(state="normal")
+            self.live_voice_button.configure(state="normal")
         self.goal_var.set(text)
         self._log(f"Voice goal: {text}")
         self._set_status("Goal ready", "idle")
@@ -646,14 +754,73 @@ class LowgearApp:
             self._log("No report is available yet.")
 
     def _on_close(self) -> None:
+        if getattr(self, "tray_ok", False) and not self._really_quit:
+            try:
+                self.root.withdraw()
+            except Exception:
+                pass
+            return
         self.stop_event.set()
         holder = self.confirm_holder
         if holder is not None and not holder["event"].is_set():
             holder["approved"] = False
             holder["event"].set()
+        if self._ptt_event is not None:
+            self._ptt_event.set()
         if self.hotkey is not None:
             self.hotkey.stop()
+        if getattr(self, "tray", None) is not None:
+            self.tray.stop()
         self.root.destroy()
+
+    def _tray_action(self, action: str) -> None:
+        if action == "open":
+            try:
+                self.root.deiconify()
+                self.root.lift()
+                self.root.focus_force()
+            except Exception:
+                pass
+        elif action == "stop":
+            self.emergency_stop()
+        elif action == "guide":
+            self.run_mode_var.set("guide")
+            if not self.running and self.goal_var.get().strip():
+                self.start_run(True)
+            else:
+                self._log("Set a goal, then use Guide (or the tray Guide item).")
+        elif action == "live":
+            self.start_live_voice()
+        elif action == "quit":
+            self._really_quit = True
+            self.emergency_stop()
+            self._on_close()
+
+    def _ptt_start(self) -> None:
+        if self.running or self.voice_busy:
+            return
+        self.voice_busy = True
+        self._ptt_event = threading.Event()
+        self.speak_button.configure(state="disabled")
+        self.live_voice_button.configure(state="disabled")
+        self._set_status("Listening…", "running")
+        self._log("Push-to-talk: recording. Release the keys to transcribe.")
+        event = self._ptt_event
+        threading.Thread(target=self._ptt_worker, args=(event,), daemon=True).start()
+
+    def _ptt_stop(self) -> None:
+        if self._ptt_event is not None:
+            self._ptt_event.set()
+
+    def _ptt_worker(self, event: threading.Event) -> None:
+        try:
+            from .voice import record_until_release, transcribe_wav
+
+            wav = record_until_release(event)
+            text = transcribe_wav(wav)
+            self.queue.put(("voice_ok", text))
+        except Exception as exc:
+            self.queue.put(("voice_failed", str(exc)))
 
     # ---------- event pump ----------
 
@@ -691,8 +858,19 @@ class LowgearApp:
             self.voice_busy = False
             if not self.running:
                 self.speak_button.configure(state="normal")
+                self.live_voice_button.configure(state="normal")
             self._log("Voice input failed: " + item[1])
             self._set_status("Voice unavailable", "error")
+        elif tag == "tray":
+            self._tray_action(item[1])
+        elif tag == "ptt_start":
+            self._ptt_start()
+        elif tag == "ptt_stop":
+            self._ptt_stop()
+        elif tag == "live_finished":
+            self._set_running(False)
+            self._set_status("Live session ended", "info")
+            self._log(item[1])
 
     def _handle_event(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
@@ -724,6 +902,20 @@ class LowgearApp:
             self._log("Error: " + str(event.get("message")))
         elif kind == "run_end":
             self._log(f"Run ended: {event.get('status')} — {event.get('summary')}")
+        elif kind == "user_text":
+            self._log("You: " + str(event.get("text")))
+        elif kind == "assistant_text":
+            self._log("Lowgear: " + str(event.get("text")))
+        elif kind == "listening":
+            self._log("Listening…")
+        elif kind == "turn_done":
+            self._log(f"Turn {event.get('status')}: {event.get('summary')}")
+        elif kind == "finish":
+            self._log("Finished: " + str(event.get("summary")))
+        elif kind == "speak":
+            self._log("Speaking: " + str(event.get("text"))[:120])
+        elif kind == "speech_started":
+            self._log("Speech detected (barge-in).")
 
     def _handle_asking(self, reason: str) -> None:
         if self.stop_event.is_set() or not self.running:
